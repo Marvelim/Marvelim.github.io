@@ -31,6 +31,8 @@ I also jot down occasional thoughts and [notes](#/notes) here.
 
 ## Publications <small class="publication-legend">∗ Equal contribution · ✉ Corresponding author</small>
 
+- [**CellFluent: Unifying Cell Image Understanding and Generation**](https://arxiv.org/pdf/2612.05394)  
+  **Mingyu Li**<sup title="Equal contribution">∗</sup>, Dongxia Wu<sup title="Equal contribution">∗</sup>, Yuhui Zhang<sup title="Equal contribution">∗</sup>, Samantha Mutiti, Serena Yeung-Levy, Emma Lundberg, Emily B. Fox. *arXiv*, 2026.
 - [**PerturbCellRL: Aligning Distributions and Grounding Biology via Post-Training Perturbation Generators**](https://arxiv.org/pdf/2606.27752)  
   Dongxia Wu<sup title="Equal contribution">∗</sup>, **Mingyu Li**<sup title="Equal contribution">∗</sup>, Yuhui Zhang, Anurendra Kumar, Emma Lundberg, Serena Yeung-Levy, Emily B. Fox<sup title="Corresponding author">✉</sup>. *arXiv*, 2026.
 
