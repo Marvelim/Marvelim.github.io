@@ -35,6 +35,8 @@ I also jot down occasional thoughts and [notes](#/notes) here.
   **Mingyu Li**<sup title="Equal contribution">∗</sup>, Dongxia Wu<sup title="Equal contribution">∗</sup>, Yuhui Zhang<sup title="Equal contribution">∗</sup>, Samantha Mutiti, Serena Yeung-Levy, Emma Lundberg, Emily B. Fox. *arXiv*, 2026.
 - [**PerturbCellRL: Aligning Distributions and Grounding Biology via Post-Training Perturbation Generators**](https://arxiv.org/pdf/2606.27752)  
   Dongxia Wu<sup title="Equal contribution">∗</sup>, **Mingyu Li**<sup title="Equal contribution">∗</sup>, Yuhui Zhang, Anurendra Kumar, Emma Lundberg, Serena Yeung-Levy, Emily B. Fox<sup title="Corresponding author">✉</sup>. *arXiv*, 2026.
+- [**VibeAvatar: Aligning Phonetic Kinematics and Human Aesthetics for High-Fidelity Talking Avatar Synthesis**](https://arxiv.org/abs/2609.18632)  
+  Qilin Wang<sup title="Equal contribution">∗</sup>, **Mingyu Li**<sup title="Equal contribution">∗</sup>, Hao Tang<sup title="Corresponding author">✉</sup>. *ACM Multimedia*, 2026.
 
 ## Experience
 
