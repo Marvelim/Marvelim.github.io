@@ -43,11 +43,9 @@ I also jot down occasional thoughts and [notes](#/notes) here.
 - <span><strong>Peking University</strong><br>Bachelor’s Student</span> <span class="year">2023.09–2027.06 (expected)</span>
 - <span><strong>Stanford University</strong><br>Visiting Student</span> <span class="year">2026.07–2026.08</span>
 
-## Honors and Awards
+## Selected Honors and Awards
 
 - <span><strong>Peking University Scholarship</strong>, Peking University</span> <span class="year">2026</span>
 - <span>Merit Student, Peking University</span> <span class="year">2026</span>
 - <span><strong>John Hopcroft Scholarship</strong>, Turing Program, Peking University</span> <span class="year">2025</span>
-- <span>Second Prize in Problem Setting, 23rd Programming Competition of Peking University</span> <span class="year">2025</span>
-- <span>Second Prize, 22nd Programming Competition of Peking University</span> <span class="year">2024</span>
 - <span><strong>Silver Medal</strong>, National Olympiad in Informatics (NOI)</span> <span class="year">2021</span>
