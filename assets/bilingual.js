@@ -5,7 +5,7 @@
 const bilingual = (() => {
   const el = id => document.getElementById(id);
   const han = /\p{Script=Han}/u;
-  const queue = new Set();
+  const queue = new Map();
   const views = new Map();
   let live = false, running = 0, current, connected;
   const marker = /⟦\d+⟧/g;
@@ -114,7 +114,7 @@ const bilingual = (() => {
       if (response.status === 401) ticket = undefined;
       const problem = await response.json().catch(() => ({}));
       const err = Error(problem.error || "Translation failed. Try again.");
-      err.pause = response.status !== 413;
+      err.pause = ![413,422].includes(response.status);
       throw err;
     }
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -174,20 +174,20 @@ const bilingual = (() => {
     clearTimeout(v.timer);
     v.timer = setTimeout(() => {
       if (!live || views.get(item) !== v) return;
-      queue.add(item);
+      queue.set(item, force);
       pump();
     },delay);
   }
   function pump() {
     while (live && running < 2 && queue.size) {
-      const item = queue.values().next().value;
+      const [item, segmented] = queue.entries().next().value;
       queue.delete(item);
       running++;
-      translate(item).finally(() => { running--; pump(); });
+      translate(item, segmented).finally(() => { running--; pump(); });
     }
     status();
   }
-  async function translate(item) {
+  async function translate(item, segmented) {
     const v = views.get(item);
     const controller = new AbortController();
     v.request = controller;
@@ -199,7 +199,7 @@ const bilingual = (() => {
     const context = index < 0 ? "" : [current.title.zh, ...previous.flatMap(r => [r.zh, r.en])]
       .map(text => protect(text).masked.slice(0,450)).join("\n");
     try {
-      const output = await stream({ source: literal.masked, title: index < 0, context },
+      const output = await stream({ source: literal.masked, title: index < 0, context, segmented },
         AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]), text => {
           if (controller.signal.aborted) return;
           v.partial = literal.restore(text, false);
@@ -253,7 +253,12 @@ const bilingual = (() => {
   function hintButton(parent, label, fn) {
     const btn = element("button", "", parent);
     btn.textContent = label;
-    btn.onclick = fn;
+    // Blurring a math editor can move the button between mouse down and click.
+    btn.onmousedown = e => e.preventDefault();
+    btn.onclick = () => {
+      if (document.activeElement.tagName === "TEXTAREA") document.activeElement.blur();
+      fn();
+    };
   }
   function refreshHint(item, v) {
     const hint = v.hint;
@@ -339,7 +344,7 @@ const bilingual = (() => {
       };
       field.onblur = () => {
         redraw();
-        if (zh) enqueue(item, 0);
+        if (zh && !v.error) enqueue(item, 0);
       };
       field.addEventListener("compositionstart", () => { v.composing = true; cancel(item); });
       field.addEventListener("compositionend", () => { v.composing = false; if (zh) enqueue(item); });
