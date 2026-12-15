@@ -61,6 +61,34 @@ this repository commits to main. The Worker restricts writes to public posts.
 A stale revision is rejected. Export your draft before discarding it to reload
 the current version. The public calendar refreshes when Actions finishes.
 
+## Bilingual notes
+
+Choose **Bilingual** to edit paragraph pairs. Click rendered text to edit it.
+Enter starts the next source paragraph. Shift+Enter adds a line inside a block.
+Blank lines separate pasted paragraphs. On narrow screens each translation
+appears below its source. **Export English** downloads the English Markdown.
+
+**Live translation** is opt-in for the current view. After owner sign-in,
+DeepSeek Flash receives the title, a changed paragraph and up to two preceding
+pairs for context. The API is metered. Pause or switch modes to stop automatic
+requests. The editor waits 800 ms after typing or sends on leaving a paragraph.
+It masks common math, code, links and embedded images and checks placeholders
+before saving. Review translations before posting. Do not enable this feature
+for private material that should not be sent to a third party.
+
+Manual English edits remain locked until you choose **Retranslate**. If the
+source changes, review the text and click **Keep English** to accept the edit.
+**Post** lets you choose English or the original. Only the chosen version
+is published. The paired draft stays in IndexedDB in this browser.
+
+The Worker needs a DEEPSEEK_API_KEY secret. On macOS open
+`publisher/connect-deepseek.command`, or run
+`cd publisher && npx wrangler secret put DEEPSEEK_API_KEY` and paste the
+key into Wrangler's prompt. Never put the value in the static site or git.
+Manual editing and publishing work without a DeepSeek key.
+Run `python3 tests/bilingual.py` with Python Playwright and Chromium to test
+the editor with simulated translation streams and no API charges.
+
 ## Publish a calendar note locally
 
 Create `content/posts/my-first-note.md` with a date and title:

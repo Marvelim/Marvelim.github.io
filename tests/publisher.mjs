@@ -41,3 +41,32 @@ assert.equal(Buffer.from(stored.content,"base64").toString(),"---\ntitle: 中文
 assert.equal((await call("/post",post,ticket)).status,409);
 assert.equal((await call("/post",{...post,sha:stored.sha},ticket)).status,200);
 console.log("PASS: owner, origin, ticket, paths, dates, UTF-8 commit, edit and conflict");
+
+const part = {source:"原文 ⟦0⟧",title:false,context:"Earlier text"};
+assert.equal((await call("/translate",part)).status,401);
+assert.equal((await call("/translate",part,ticket)).status,503);
+assert.equal((await (await call("/config",{})).json()).translation,false);
+env.DEEPSEEK_API_KEY = "test-deepseek-only";
+assert.equal((await (await call("/config",{})).json()).translation,true);
+assert.equal((await call("/translate",{source:"x".repeat(6001)},ticket)).status,413);
+assert.equal((await call("/translate",part,ticket,"https://example.org")).status,403);
+const events = 'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\ndata: [DONE]\n\n';
+globalThis.fetch = async (url,options) => {
+  assert.equal(url,"https://api.deepseek.com/chat/completions");
+  assert.equal(options.headers.Authorization,"Bearer test-deepseek-only");
+  const data = JSON.parse(options.body);
+  assert.equal(data.model,"deepseek-flash");
+  assert.equal(data.thinking.type,"disabled");
+  assert.equal(data.stream,true);
+  assert.deepEqual(JSON.parse(data.messages[1].content),part);
+  assert.ok(!options.body.includes("mock-only"));
+  return new Response(events,{headers:{"Content-Type":"text/event-stream"}});
+};
+const result = await call("/translate",{...part, model:"other",apiKey:"other"},ticket);
+assert.equal(result.status,200);
+assert.equal(await result.text(),events);
+globalThis.fetch = async () => new Response("private upstream error",{status:401});
+const badKey = await call("/translate",part,ticket);
+assert.equal(badKey.status,503);
+assert.ok(!(await badKey.text()).includes("private upstream"));
+console.log("PASS: signed translation, missing key, input limits, fixed model, stream and credential isolation");

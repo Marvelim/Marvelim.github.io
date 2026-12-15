@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="assets/lib/vditor/dist/index.css">
   <link rel="stylesheet" id="vditorKatexStyle" href="assets/lib/katex/katex.min.css">
   <link rel="stylesheet" href="assets/styles.css?v=29">
-  <link rel="stylesheet" href="assets/write.css">
+  <link rel="stylesheet" href="assets/write.css?v=2">
   <script defer src="assets/lib/marked/marked.min.js"></script>
   <script defer id="vditorKatexScript" src="assets/lib/katex/katex.min.js"></script>
   <script defer id="vditorKatexChemScript" src="assets/lib/katex/mhchem.min.js"></script>
@@ -19,7 +19,8 @@
   <script defer id="vditorIconScript" src="assets/lib/vditor/dist/js/icons/ant.js"></script>
   <script defer src="assets/lib/vditor/dist/index.min.js"></script>
   <script defer src="assets/markdown.js"></script>
-  <script defer src="assets/write.js"></script>
+  <script defer src="assets/bilingual.js?v=1"></script>
+  <script defer src="assets/write.js?v=2"></script>
 </head>
 <body>
   <main class="page writer">
@@ -41,10 +42,22 @@
           <button data-mode="instant" aria-pressed="true">Instant</button>
           <button data-mode="source">Source</button>
           <button data-mode="split">Split</button>
+          <button data-mode="bilingual">Bilingual</button>
           <button data-mode="preview">Preview</button>
         </div>
       </div>
       <section id="work" aria-label="Note body">
+        <section id="parallel" hidden aria-label="Bilingual editor">
+          <div class="translation-bar">
+            <button id="live" aria-pressed="false">Live translation</button>
+            <span id="translation-status" role="status">DeepSeek Flash</span>
+            <span class="space"></span>
+            <button id="export-en">Export English ↓</button>
+          </div>
+          <div class="pair labels"><span>中文</span><span>English</span></div>
+          <div id="pairs"></div>
+          <button id="add-pair">+ Paragraph</button>
+        </section>
         <div id="instant"></div>
         <textarea hidden id="source" aria-label="Markdown source" placeholder="Write in Markdown…" spellcheck="false"></textarea>
         <div hidden id="preview" class="content page-note"><article class="journal-entry"><div class="entry-body"></div></article></div>

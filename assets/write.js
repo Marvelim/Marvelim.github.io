@@ -135,7 +135,11 @@ function readInstant() {
 }
 function switchMode(next) {
   readInstant();
+  if (mode === "bilingual") bilingual.leave();
   mode = next;
+  titleField.hidden = next === "bilingual";
+  byId("parallel").hidden = next !== "bilingual";
+  if (next === "bilingual") bilingual.open();
   if (next === "instant") {
     editor.setValue(note.body, true);
     lastInstant = editor.getValue();
@@ -152,6 +156,7 @@ function switchMode(next) {
   display();
 }
 function openNote(n) {
+  if (mode === "bilingual") bilingual.leave();
   note = n;
   saving = undefined;
   unsaved = false;
@@ -161,7 +166,7 @@ function openNote(n) {
   byId("saved").textContent = n.updated ? "Saved locally" : n.sha ? "Published version" : "New draft";
   history.replaceState(null, "", "write.html?draft=" + n.id + (n.slug ? "&edit=" + n.slug : "&date=" + n.date));
   mode = "source";
-  switchMode(editor ? "instant" : "source");
+  switchMode(n.parallel ? "bilingual" : editor ? "instant" : "source");
   window.scrollTo(0,0);
 }
 async function flush() {
@@ -197,7 +202,7 @@ function bindEditor() {
     byId("focus").setAttribute("aria-pressed", on);
     display();
   };
-  window.addEventListener("resize", display);
+  window.addEventListener("resize", () => { display(); bilingual.resize(); });
   window.addEventListener("keydown", e => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
@@ -245,7 +250,7 @@ async function signIn(resume) {
     return;
   }
   await flush();
-  if (note.title || note.body) await persist();
+  if (note.title || note.body || note.parallel) await persist();
   const { clientId } = await api("/config", {});
   const state = crypto.randomUUID();
   const verifier = url64(crypto.getRandomValues(new Uint8Array(32)));
@@ -264,52 +269,68 @@ async function finishLogin(login) {
   const result = await api("/login", { code: params.get("code"), verifier: login.verifier });
   ticket = result.ticket;
   notice("Signed in as Marvelim. You can now post to Notes.");
-  if (login.resume) review();
+  if (login.resume === "translate") {
+    if (mode !== "bilingual") switchMode("bilingual");
+    bilingual.activate();
+  } else if (login.resume) review(login.resume);
 }
-function review() {
+function review(language) {
   readInstant();
+  if (note.parallel && !language) {
+    panel("Choose a version", "Only the selected version will be public. Both versions stay in this browser." +
+      (note.sha ? " This replaces the current public note." : ""));
+    action("English", () => review("en"), true);
+    action("Original", () => review("original"));
+    return;
+  }
+  const selected = language === "en" ? bilingual.english() : note;
   if (!note.title.trim() || !validDate(note.date) || !note.body.trim()) {
     notice("Add a title, a valid date and some text before posting.");
     return;
   }
-  if (encoder.encode(markdown(note)).length > 1000000) {
+  if (encoder.encode(markdown(selected)).length > 1000000) {
     notice("The note exceeds 1 MB. Reduce the image sizes before posting.");
     return;
   }
   panel(note.sha ? "Update public note?" : "Post to Notes?",
-    "“" + note.title.trim() + "” · " + formatDate(note.date) +
+    "“" + selected.title.trim() + "” · " + formatDate(note.date) +
     ". The text and images will be public on your blog and in GitHub history.");
-  if (ticket) action(note.sha ? "Update on GitHub" : "Post to GitHub", publish, true);
-  else action("Sign in with GitHub", () => signIn(true), true);
+  if (ticket) action(note.sha ? "Update on GitHub" : "Post to GitHub", () => publish(selected), true);
+  else action("Sign in with GitHub", () => signIn(language || "original"), true);
 }
-async function publish() {
-  const slug = slugFor(note);
+async function publish(selected) {
+  const slug = slugFor(selected);
+  if (mode === "bilingual") bilingual.pause();
   const writer = document.querySelector(".writer");
   writer.inert = true;
   notice("Sending to GitHub…");
   try {
     await flush();
-    const { title, date, body, summary, sha } = note;
+    const { title, date, body, summary, sha } = selected;
     const result = await api("/post", { slug, title, date, body, summary, sha });
     note.sha = result.sha;
     note.slug = slug;
     byId("back").href = "./#/notes/" + date;
     history.replaceState(null, "", "write.html?edit=" + slug);
-    await drafts("delete", note.id);
-    saving = undefined;
-    note.updated = 0;
+    if (note.parallel) {
+      await persist();
+    } else {
+      await drafts("delete", note.id);
+      saving = undefined;
+      note.updated = 0;
+    }
     display();
-    byId("saved").textContent = "Committed";
+    byId("saved").textContent = note.parallel ? "Committed · Both saved locally" : "Committed";
     notice("Committed to GitHub. The calendar updates after deployment.", result.commit, "View commit ↗");
   } finally {
     writer.inert = false;
   }
 }
-function download() {
+function download(selected = note) {
   readInstant();
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([markdown(note)], { type: "text/markdown;charset=utf-8" }));
-  link.download = slugFor(note) + ".md";
+  link.href = URL.createObjectURL(new Blob([markdown(selected)], { type: "text/markdown;charset=utf-8" }));
+  link.download = slugFor(selected) + (selected === note ? "" : "-en") + ".md";
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
@@ -325,6 +346,7 @@ async function insertImage(file) {
   });
   if (note !== current) return;
   const md = "\n\n![Image](" + url + ")\n\n";
+  if (mode === "bilingual") return bilingual.append(md.trim());
   if (mode === "instant") {
     // A selection inside a rendered equation is not a Markdown offset.
     // Append a separate block so the math source is never overwritten.
@@ -340,14 +362,14 @@ async function insertImage(file) {
   }
 }
 function bindTools() {
-  byId("post").onclick = review;
+  byId("post").onclick = () => review();
   byId("tools").onclick = () => {
     readInstant();
     panel("Note options", "Drafts stay in this browser until you post. Export a copy to keep a backup.");
     action("Import Markdown…", () => byId("import").click());
     action("Export Markdown", download);
     action("Insert image…", () => byId("image").click());
-    if (ticket) action("Sign out of the editor", () => { ticket = undefined; notice("Signed out."); });
+    if (ticket) action("Sign out of the editor", () => { ticket = undefined; bilingual.pause(); notice("Signed out."); });
     else action("Sign in with GitHub", () => signIn(false));
     if (note.updated) action("Discard local draft…", () => {
       panel("Discard draft?", "This removes the local copy. Published notes stay on GitHub.");
