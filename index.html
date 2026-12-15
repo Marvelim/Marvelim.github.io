@@ -16,9 +16,9 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
 
   <!-- Math typesetting -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="assets/lib/katex/katex.min.css" />
 
-  <link rel="stylesheet" href="assets/styles.css?v=28" />
+  <link rel="stylesheet" href="assets/styles.css?v=29" />
 </head>
 <body>
   <main class="page">
@@ -31,9 +31,11 @@
   </main>
 
   <!-- Markdown + math pipeline -->
-  <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/marked-katex-extension@5/lib/index.umd.min.js"></script>
-  <script defer src="assets/app.js?v=8"></script>
+  <script src="assets/lib/marked/marked.min.js"></script>
+  <script defer src="assets/lib/katex/katex.min.js"></script>
+  <script defer src="assets/lib/marked-katex-extension/lib/index.umd.js"></script>
+  <script defer src="assets/lib/dompurify/dist/purify.min.js"></script>
+  <script defer src="assets/markdown.js"></script>
+  <script defer src="assets/app.js?v=9"></script>
 </body>
 </html>

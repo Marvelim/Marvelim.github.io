@@ -1,0 +1,428 @@
+"use strict";
+const publisher = "https://marvelim-notes.marvelim.workers.dev";
+const byId = id => document.getElementById(id);
+const titleField = byId("title"), dateField = byId("date"), source = byId("source");
+const params = new URLSearchParams(location.search);
+const encoder = new TextEncoder();
+let editor, db, note, mode = "instant", ticket, lastInstant, saving, unsaved = false;
+
+function notice(text, link, label) {
+  const el = byId("message");
+  el.textContent = text;
+  el.hidden = !text;
+  if (link) {
+    const a = document.createElement("a");
+    a.href = link;
+    a.textContent = label;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    el.append(" ", a);
+  }
+}
+function report(error) { notice(error.message || String(error)); }
+function action(label, fn, primary = false) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  if (primary) button.className = "primary";
+  button.onclick = () => {
+    byId("panel").close();
+    Promise.resolve().then(fn).catch(report);
+  };
+  byId("options").append(button);
+  return button;
+}
+function panel(heading, text) {
+  byId("heading").textContent = heading;
+  const info = document.createElement("p");
+  info.textContent = text;
+  byId("options").replaceChildren(info);
+  byId("panel").showModal();
+}
+byId("close").onclick = () => byId("panel").close();
+
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("notes-writer", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("drafts", { keyPath: "id" });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+function drafts(method, arg) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("drafts", method.startsWith("get") ? "readonly" : "readwrite");
+    const req = tx.objectStore("drafts")[method](arg);
+    tx.oncomplete = () => resolve(req.result);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+function blank(date) {
+  return { id: crypto.randomUUID(), title: "", date: validDate(date) ? date : dateKey(new Date()),
+    summary: "", body: "", updated: 0 };
+}
+function slugFor(n) {
+  const words = n.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60).replace(/^-|-$/g, "");
+  return n.slug || n.date + "-" + (words || "note") + "-" + n.id.slice(0, 6);
+}
+function markdown(n) {
+  return "---\ntitle: " + n.title.trim() + "\ndate: " + n.date +
+    (n.summary ? "\nsummary: " + n.summary.trim() : "") + "\n---\n\n" + n.body;
+}
+function fromMarkdown(text, fallback) {
+  const { meta, body } = parseFrontmatter(text.replace(/\r\n/g, "\n"));
+  return { ...blank(meta.date), title: meta.title || fallback, summary: meta.summary || "", body };
+}
+async function blobSha(text) {
+  const bytes = encoder.encode(text);
+  const hash = await crypto.subtle.digest("SHA-1", encoder.encode("blob " + bytes.length + "\0" + text));
+  return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2,"0")).join("");
+}
+async function loadPost(slug) {
+  if (!/^[a-zA-Z0-9_-]+$/.test(slug)) throw Error("Invalid note address.");
+  const path = "content/posts/" + slug + ".md";
+  // Use the blob we actually opened as the expected revision, including on stale Pages caches.
+  const res = await fetch(path, { cache: "no-store" });
+  if (!res.ok) throw Error("Could not load this note.");
+  const text = await res.text();
+  return { ...fromMarkdown(text, slug), slug, sha: await blobSha(text) };
+}
+function fit(field) {
+  field.style.height = "auto";
+  field.style.height = field.scrollHeight + "px";
+}
+function display() {
+  fit(titleField);
+  if (mode === "source") fit(source);
+  if (mode === "split" || mode === "preview") {
+    document.querySelector("#preview .entry-body").innerHTML = postBody(markdown(note), slugFor(note), note.title.trim());
+  }
+  const words = note.body.replace(/data:image\/[^)]+/g, "").match(/[\p{Script=Han}]|(?:(?!\p{Script=Han})[\p{Letter}\p{Number}])+/gu);
+  const count = words?.length || 0;
+  byId("count").textContent = count + (count === 1 ? " word" : " words");
+  byId("post").textContent = note.sha ? "Update ↗" : "Post ↗";
+  document.title = (note.title || "Write") + " — Notes";
+}
+function persist() {
+  note.updated = Date.now();
+  unsaved = true;
+  byId("saved").textContent = "Saving…";
+  const pending = drafts("put", note);
+  saving = pending;
+  pending.then(() => {
+    if (pending !== saving) return;
+    unsaved = false;
+    byId("saved").textContent = "Saved locally";
+    localStorage.setItem("last-note", note.id);
+  }).catch(() => {
+    if (pending === saving) byId("saved").textContent = "Save failed — export a copy";
+  });
+  return pending;
+}
+function change(fields) {
+  if (!note) return;
+  if (Object.keys(fields).every(key => fields[key] === note[key])) return;
+  Object.assign(note, fields);
+  display();
+  persist();
+}
+function readInstant() {
+  if (!note || mode !== "instant" || !editor) return;
+  const body = editor.getValue();
+  if (body !== lastInstant) {
+    lastInstant = body;
+    change({ body });
+  }
+}
+function switchMode(next) {
+  readInstant();
+  mode = next;
+  if (next === "instant") {
+    editor.setValue(note.body, true);
+    lastInstant = editor.getValue();
+  }
+  byId("instant").hidden = next !== "instant";
+  source.hidden = next !== "source" && next !== "split";
+  if (!source.hidden) source.value = note.body;
+  source.style.height = "";
+  byId("preview").hidden = next !== "preview" && next !== "split";
+  byId("work").classList.toggle("split", next === "split");
+  document.querySelectorAll("[data-mode]").forEach(button => {
+    button.setAttribute("aria-pressed", button.dataset.mode === next);
+  });
+  display();
+}
+function openNote(n) {
+  note = n;
+  saving = undefined;
+  unsaved = false;
+  titleField.value = n.title;
+  dateField.value = n.date;
+  byId("back").href = "./#/notes/" + n.date;
+  byId("saved").textContent = n.updated ? "Saved locally" : n.sha ? "Published version" : "New draft";
+  history.replaceState(null, "", "write.html?draft=" + n.id + (n.slug ? "&edit=" + n.slug : "&date=" + n.date));
+  mode = "source";
+  switchMode(editor ? "instant" : "source");
+  window.scrollTo(0,0);
+}
+async function flush() {
+  readInstant();
+  if (saving) await saving;
+}
+function newDraft(n) {
+  notice("");
+  openNote(n);
+  if (n.body || n.title) persist();
+  titleField.focus();
+}
+function bindEditor() {
+  titleField.oninput = () => {
+    titleField.value = titleField.value.replace(/[\r\n]+/g, " ");
+    change({ title: titleField.value });
+  };
+  titleField.onkeydown = e => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      if (mode === "instant") editor.focus();
+      else if (!source.hidden) source.focus();
+    }
+  };
+  dateField.oninput = () => change({ date: dateField.value });
+  source.oninput = () => change({ body: source.value });
+  document.querySelectorAll("[data-mode]").forEach(button => {
+    button.onclick = () => switchMode(button.dataset.mode);
+  });
+  byId("focus").onclick = () => {
+    const on = document.body.classList.toggle("focus");
+    byId("focus").textContent = on ? "Exit focus" : "Focus";
+    byId("focus").setAttribute("aria-pressed", on);
+    display();
+  };
+  window.addEventListener("resize", display);
+  window.addEventListener("keydown", e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      readInstant();
+      persist();
+    }
+    if (e.key === "Escape" && document.body.classList.contains("focus")) byId("focus").click();
+  });
+  window.addEventListener("beforeunload", e => {
+    readInstant();
+    if (unsaved) { e.preventDefault(); e.returnValue = true; }
+  });
+  document.addEventListener("visibilitychange", readInstant);
+  byId("new").onclick = () => flush().then(() => newDraft(blank(dateField.value))).catch(report);
+  byId("drafts").onclick = async () => {
+    await flush();
+    const all = await drafts("getAll");
+    panel("Drafts", all.length ? "Saved in this browser." : "No drafts in this browser yet.");
+    for (const item of all.sort((a,b) => b.updated - a.updated)) {
+      const button = action(item.title || "Untitled note", () => { notice(""); openNote(item); });
+      const date = document.createElement("small");
+      date.textContent = item.date + (item.sha ? " · Revision" : "");
+      button.append(date);
+    }
+  };
+}
+
+async function api(path, data) {
+  const headers = { "Content-Type": "application/json" };
+  if (ticket) headers.Authorization = "Bearer " + ticket;
+  const response = await fetch(publisher + path, {
+    method: "POST", headers, body: JSON.stringify(data), signal: AbortSignal.timeout(30000)
+  });
+  const result = await response.json();
+  if (response.status === 401) ticket = undefined;
+  if (!response.ok) throw Error(result.error || "Publishing failed. Your local draft is safe.");
+  return result;
+}
+function url64(bytes) {
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+}
+async function signIn(resume) {
+  if (location.origin !== "https://marvelim.github.io") {
+    notice("GitHub sign-in is available on the live site.", "https://marvelim.github.io/write.html", "Open writer");
+    return;
+  }
+  await flush();
+  if (note.title || note.body) await persist();
+  const { clientId } = await api("/config", {});
+  const state = crypto.randomUUID();
+  const verifier = url64(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = await crypto.subtle.digest("SHA-256", encoder.encode(verifier));
+  sessionStorage.setItem("notes-login", JSON.stringify({ state, verifier, id: note.id, resume, at: Date.now() }));
+  const query = new URLSearchParams({
+    client_id: clientId, redirect_uri: location.origin + "/write.html", state,
+    code_challenge: url64(new Uint8Array(challenge)), code_challenge_method: "S256", login: "Marvelim"
+  });
+  location.assign("https://github.com/login/oauth/authorize?" + query);
+}
+async function finishLogin(login) {
+  sessionStorage.removeItem("notes-login");
+  if (!login || login.state !== params.get("state") || Date.now() - login.at > 600000 ||
+      !params.get("code") || login.id !== note.id) throw Error("Login cancelled or expired. Please try again.");
+  const result = await api("/login", { code: params.get("code"), verifier: login.verifier });
+  ticket = result.ticket;
+  notice("Signed in as Marvelim. You can now post to Notes.");
+  if (login.resume) review();
+}
+function review() {
+  readInstant();
+  if (!note.title.trim() || !validDate(note.date) || !note.body.trim()) {
+    notice("Add a title, a valid date and some text before posting.");
+    return;
+  }
+  if (encoder.encode(markdown(note)).length > 1000000) {
+    notice("The note exceeds 1 MB. Reduce the image sizes before posting.");
+    return;
+  }
+  panel(note.sha ? "Update public note?" : "Post to Notes?",
+    "“" + note.title.trim() + "” · " + formatDate(note.date) +
+    ". The text and images will be public on your blog and in GitHub history.");
+  if (ticket) action(note.sha ? "Update on GitHub" : "Post to GitHub", publish, true);
+  else action("Sign in with GitHub", () => signIn(true), true);
+}
+async function publish() {
+  const slug = slugFor(note);
+  const writer = document.querySelector(".writer");
+  writer.inert = true;
+  notice("Sending to GitHub…");
+  try {
+    await flush();
+    const { title, date, body, summary, sha } = note;
+    const result = await api("/post", { slug, title, date, body, summary, sha });
+    note.sha = result.sha;
+    note.slug = slug;
+    byId("back").href = "./#/notes/" + date;
+    history.replaceState(null, "", "write.html?edit=" + slug);
+    await drafts("delete", note.id);
+    saving = undefined;
+    note.updated = 0;
+    display();
+    byId("saved").textContent = "Committed";
+    notice("Committed to GitHub. The calendar updates after deployment.", result.commit, "View commit ↗");
+  } finally {
+    writer.inert = false;
+  }
+}
+function download() {
+  readInstant();
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([markdown(note)], { type: "text/markdown;charset=utf-8" }));
+  link.download = slugFor(note) + ".md";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+async function insertImage(file) {
+  if (!file || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw Error("Choose a PNG, JPG, WebP or GIF.");
+  if (file.size > 700000) throw Error("Choose an image smaller than 700 KB.");
+  const current = note;
+  const url = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  if (note !== current) return;
+  const md = "\n\n![Image](" + url + ")\n\n";
+  if (mode === "instant") {
+    // A selection inside a rendered equation is not a Markdown offset.
+    // Append a separate block so the math source is never overwritten.
+    readInstant();
+    change({ body: note.body + md });
+    editor.setValue(note.body);
+    lastInstant = editor.getValue();
+    byId("instant").scrollIntoView({ block: "end" });
+  } else {
+    if (mode === "preview") switchMode("source");
+    source.setRangeText(md, source.selectionStart, source.selectionEnd, "end");
+    change({ body: source.value });
+  }
+}
+function bindTools() {
+  byId("post").onclick = review;
+  byId("tools").onclick = () => {
+    readInstant();
+    panel("Note options", "Drafts stay in this browser until you post. Export a copy to keep a backup.");
+    action("Import Markdown…", () => byId("import").click());
+    action("Export Markdown", download);
+    action("Insert image…", () => byId("image").click());
+    if (ticket) action("Sign out of the editor", () => { ticket = undefined; notice("Signed out."); });
+    else action("Sign in with GitHub", () => signIn(false));
+    if (note.updated) action("Discard local draft…", () => {
+      panel("Discard draft?", "This removes the local copy. Published notes stay on GitHub.");
+      action("Discard local draft", async () => {
+        await drafts("delete", note.id);
+        newDraft(blank(dateField.value));
+      }, true);
+    });
+  };
+  byId("import").onchange = async e => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      await flush();
+      newDraft(fromMarkdown(await file.text(), file.name.replace(/\.[^.]+$/, "")));
+    } catch (err) { report(err); }
+  };
+  byId("image").onchange = e => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (file) insertImage(file).catch(report);
+  };
+  byId("work").addEventListener("paste", e => {
+    const file = e.clipboardData.files[0];
+    if (!file) return;
+    e.preventDefault();
+    e.stopPropagation();
+    insertImage(file).catch(report);
+  }, true);
+}
+function loadInstant() {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(Error("Instant mode unavailable. Source and Split still work.")), 12000);
+    const instance = new Vditor("instant", {
+      mode: "ir", lang: "en_US", cdn: "assets/lib/vditor", toolbar: [],
+      placeholder: "Write a thought, a question, or an equation…",
+      cache: { enable: false }, undoDelay: 90, hint: { parse: false },
+      preview: { hljs: { enable: false }, math: { engine: "KaTeX", inlineDigit: true },
+        markdown: { sanitize: true, mathBlockPreview: true }, render: { media: { enable: false } } },
+      input: readInstant,
+      after: () => { clearTimeout(timeout); resolve(instance); }
+    });
+  });
+}
+async function start() {
+  configureMarked();
+  const callback = params.has("code") || params.has("error");
+  const login = callback && JSON.parse(sessionStorage.getItem("notes-login") || "null");
+  if (callback) history.replaceState(null, "", "write.html");
+  db = await openDatabase();
+  const draftId = login?.id || params.get("draft");
+  const edit = params.get("edit");
+  const date = params.get("date");
+  let initial = draftId && await drafts("get", draftId);
+  if (!initial && edit) {
+    initial = (await drafts("getAll")).find(n => n.slug === edit) || await loadPost(edit);
+  }
+  if (!initial && !draftId) {
+    const last = await drafts("get", localStorage.getItem("last-note") || "");
+    if (last && (!date || (date === last.date && !last.slug))) initial = last;
+  }
+  try { editor = await loadInstant(); } catch (err) {
+    document.querySelector('[data-mode="instant"]').disabled = true;
+    report(err);
+  }
+  if (login && !initial && !login.resume) initial = { ...blank(date), id: login.id };
+  openNote(initial || blank(date));
+  bindEditor();
+  bindTools();
+  byId("paper").inert = false;
+  byId("post").disabled = false;
+  if (callback) {
+    document.querySelector(".writer").inert = true;
+    try { await finishLogin(login); } finally { document.querySelector(".writer").inert = false; }
+  }
+}
+start().catch(report);
