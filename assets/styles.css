@@ -595,3 +595,16 @@ button:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+.notes-header, .page-note .back {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.content .write-note, .content .back .edit-note {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 1rem;
+  padding-block: .45rem;
+}
+.content .write-note:hover, .content .edit-note:hover { text-decoration: underline; }

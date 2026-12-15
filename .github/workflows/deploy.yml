@@ -19,11 +19,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Prepare editor and calendar
+        run: |
+          npm ci --prefix scripts/vendor --ignore-scripts
+          npm run build --prefix scripts/vendor
+          python3 -B scripts/build_posts.py
+
       - name: Assemble static site
         run: |
           rm -rf _site
           mkdir -p _site
-          cp index.html _site/
+          cp index.html write.html _site/
           cp -r assets _site/
           mkdir -p _site/content
           rsync -a --exclude='/notes/' --exclude='/notes.json' content/ _site/content/

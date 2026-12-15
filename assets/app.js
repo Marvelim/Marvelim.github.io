@@ -4,31 +4,6 @@ const DEFAULT_PAGE = "about";
 let renderVersion = 0;
 let postsRequest;
 
-// Wire up Markdown -> KaTeX once the deferred scripts have loaded.
-function configureMarked() {
-  marked.setOptions({ gfm: true, breaks: false });
-  if (typeof markedKatex === "function") {
-    marked.use(markedKatex({ throwOnError: false, nonStandard: true }));
-  }
-}
-
-// Pull a minimal `--- title: ... ---` block off the top, if present.
-function parseFrontmatter(text) {
-  const match = text.match(/^---\s*\n([\s\S]*?)\n---\s*\n?/);
-  if (!match) return { meta: {}, body: text };
-  const meta = {};
-  for (const line of match[1].split("\n")) {
-    const i = line.indexOf(":");
-    if (i > -1) meta[line.slice(0, i).trim()] = line.slice(i + 1).trim();
-  }
-  return { meta, body: text.slice(match[0].length) };
-}
-
-const escapeHtml = (s) =>
-  String(s).replace(/[&<>"']/g, (c) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
-  );
-
 const safeSlug = (s) => s.replace(/[^a-z0-9_-]/gi, "");
 
 async function fetchText(path) {
@@ -109,20 +84,6 @@ async function renderMarkdownPage(el, slug, version) {
   window.scrollTo(0, 0);
 }
 
-function dateKey(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function validDate(value) {
-  if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value || "")) return false;
-  const date = new Date(`${value}T12:00:00`);
-  return !Number.isNaN(date.getTime()) && dateKey(date) === value;
-}
-
-function formatDate(value, options = { month: "long", day: "numeric", year: "numeric" }) {
-  return new Date(`${value}T12:00:00`).toLocaleDateString("en-US", options);
-}
-
 async function loadPosts() {
   if (!postsRequest) {
     postsRequest = fetchText("content/posts.json").then((text) => {
@@ -137,23 +98,6 @@ async function loadPosts() {
     });
   }
   return postsRequest;
-}
-
-function postBody(text, slug, title) {
-  const { body } = parseFrontmatter(text);
-  const template = document.createElement("template");
-  template.innerHTML = marked.parse(body);
-  const first = template.content.firstElementChild;
-  if (first?.tagName === "H1" && first.textContent.trim() === title) first.remove();
-  // Markdown assets are relative to the source file, not index.html.
-  for (const element of template.content.querySelectorAll("[src], a[href]")) {
-    const attribute = element.hasAttribute("src") ? "src" : "href";
-    const value = element.getAttribute(attribute);
-    if (value && !/^(?:[a-z][a-z0-9+.-]*:|\/|#)/i.test(value)) {
-      element.setAttribute(attribute, new URL(value, new URL(`content/posts/${slug}.md`, location.href)).href);
-    }
-  }
-  return template.innerHTML;
 }
 
 async function fillPostBodies(container, posts, version) {
@@ -188,7 +132,7 @@ async function renderPost(el, posts, slug, version) {
     return;
   }
   document.title = `${post.title} — Mingyu Li`;
-  el.innerHTML = `<div class="back"><a href="#/notes/${post.date}">← Back to the calendar</a></div>${postMarkup(post, true)}`;
+  el.innerHTML = `<div class="back"><a href="#/notes/${post.date}">← Back to the calendar</a><a class="edit-note" href="write.html?edit=${post.slug}">Edit</a></div>${postMarkup(post, true)}`;
   await fillPostBodies(el, [post], version);
 }
 
@@ -233,6 +177,7 @@ async function renderCalendar(el, posts, routeDate, version) {
   const dayHadFocus = document.activeElement?.hasAttribute("data-day");
   el.innerHTML = `<header class="notes-header">
       <h1>Notes<span class="notes-title-dot" aria-hidden="true">.</span></h1>
+      <a class="write-note" href="write.html?date=${selected}">+ Write</a>
     </header>
     <section class="calendar" aria-label="Notes calendar">
       <div class="calendar-toolbar">

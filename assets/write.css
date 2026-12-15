@@ -1,0 +1,72 @@
+[hidden] { display: none !important; }
+.writer { padding-top: clamp(1rem, 5vh, 3.5rem); padding-bottom: 0; }
+.writer:has(.split) { max-width: 96rem; }
+.controls, .meta, .modes, footer { display: flex; align-items: center; gap: 1.25rem; }
+.controls { margin-bottom: clamp(2rem, 6vh, 4.5rem); }
+.space { flex: 1; }
+button, input, textarea, .controls a {
+  font: inherit; background: transparent; color: inherit; border: none; padding: 0;
+}
+button, .controls a { font-size: .96rem; cursor: pointer; min-height: 40px; text-decoration: none; }
+button:hover, .controls a:hover, [aria-pressed=true] { color: var(--accent); }
+button:disabled { opacity: .55; cursor: wait; }
+#tools { letter-spacing: .12em; }
+.primary { background: var(--accent); color: white; padding: .25rem 1rem; border-radius: .35rem; }
+.primary:hover { color: white; background: #a3204d; }
+textarea { display: block; width: 100%; outline: none; resize: none; }
+textarea::placeholder { color: var(--ink-faint); }
+#title {
+  font-size: clamp(2rem, 5vw, 2.95rem); font-weight: bold; line-height: 1.2;
+  overflow: hidden; caret-color: var(--accent);
+}
+.meta { border-bottom: 1px solid var(--line); margin: .6rem 0 1.6rem; padding-bottom: .45rem; }
+.meta, .meta button, footer, footer button { font-size: .87rem; color: #696969; }
+.meta button:is(:hover,[aria-pressed=true]), footer button:hover { color: var(--accent); }
+.modes button[aria-pressed=true] { box-shadow: inset 0 -2px var(--accent); }
+#date { max-width: 10rem; cursor: pointer; }
+#work { min-height: 52vh; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+.split > * { min-width: 0; height: 62vh; overflow: auto; }
+.split #source { border-right: 1px solid var(--line); padding-right: 1.6rem; }
+#source { font: .98rem/1.85 var(--font-mono); min-height: 52vh; tab-size: 2; }
+#preview { overflow-wrap: anywhere; }
+#preview .entry-body > :first-child { margin-top: 0; }
+#instant { border: 0; --textarea-background-color: white; }
+#instant .vditor-toolbar { display: none; }
+#instant .vditor-ir pre.vditor-reset {
+  padding: 0 0 5rem !important; min-height: 52vh;
+  font: 1.15rem/1.75 var(--font-serif); color: var(--ink); caret-color: var(--accent);
+}
+#instant .vditor-reset :is(h1,h2,h3,h4) { font-family: var(--font-serif); border: none; }
+#instant .vditor-reset a, #instant .vditor-ir__marker { color: var(--accent); }
+#instant .vditor-reset code { font-family: var(--font-mono); }
+#instant .vditor-reset .katex { font-family: KaTeX_Main, "Times New Roman", serif; }
+#instant .vditor-reset div.language-math { overflow-x: auto; }
+footer { position: sticky; bottom: 0; background: white; border-top: 1px solid var(--line); padding: .35rem 0; z-index: 5; }
+.focus .controls, .focus .meta, .focus footer span:not(.space) { display: none; }
+.focus footer { border: 0; }
+#message { padding: .65rem 1rem; margin-bottom: 1.5rem; background: #fcf0f4; font-size: 1rem; }
+#message a, dialog a { color: var(--accent); }
+dialog {
+  padding: 1.5rem; color: var(--ink); border: 1px solid var(--line);
+  border-radius: .6rem; max-width: min(27rem, 92vw); width: 100%;
+}
+dialog::backdrop { background: rgb(25 20 22 / 24%); }
+dialog h2 { margin: 0 0 .8rem; font-size: 1.4rem; }
+dialog p { font-size: 1rem; overflow-wrap: anywhere; margin: .6rem 0 1rem; }
+#close { float: right; font-size: 1.5rem; width: 2rem; }
+#options button { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; }
+#options .primary { text-align: center; }
+#options button + button { border-top: 1px solid var(--line); }
+#options small { display: block; color: #696969; }
+@media (max-width: 42rem) {
+  .writer { padding-inline: 1.1rem; }
+  .controls, .meta, footer { gap: .65rem; }
+  .primary { padding-inline: .7rem; }
+  .meta { flex-wrap: wrap; gap: .25rem; }
+  .modes { gap: .8rem; }
+  .split { grid-template-columns: 100%; gap: 1rem; }
+  .split #source, .split #preview { height: 33vh; min-height: 0; border: none; padding-right: 0; }
+  .split #preview { border-top: 1px solid var(--line); padding-top: .8rem; }
+  #source { font-size: 1rem; }
+}

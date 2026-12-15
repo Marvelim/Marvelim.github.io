@@ -1,7 +1,7 @@
 # minimal-blog
 
 A deliberately small, light, editorial personal site. Every page is written in
-**Markdown + LaTeX** — there is no HTML to edit and no build step.
+**Markdown + LaTeX** — GitHub Actions prepares the browser libraries and calendar at deployment.
 
 ## How it works
 
@@ -42,7 +42,26 @@ Then link to it from any page with `[Research](#/research)`. That's it.
 
 Math uses standard LaTeX delimiters: `$ ... $` inline, `$$ ... $$` display.
 
-## Publish a calendar note
+## Write online
+
+Open **Notes → + Write**, or **Edit** on a note’s own page. Instant mode renders
+Markdown and KaTeX in place. Source keeps the literal text. Split shows source
+and live output together. Preview uses the public note renderer. Instant mode
+may normalize Markdown when editing. Use Source for exact formatting.
+
+Drafts live in IndexedDB for this browser and origin. Cmd/Ctrl+S saves locally.
+The options menu imports and exports Markdown, inserts images and signs out.
+Images are embedded in the Markdown (700 KB each, 1 MB per complete post).
+In Instant mode they are appended. In Source or Split they go at the cursor.
+Do not keep the only copy of important writing in browser storage.
+
+**Post** or **Update** opens a review dialog. Sign in with the blog owner's
+GitHub account, then confirm. A GitHub App with Contents write access to just
+this repository commits to main. The Worker restricts writes to public posts.
+A stale revision is rejected. Export your draft before discarding it to reload
+the current version. The public calendar refreshes when Actions finishes.
+
+## Publish a calendar note locally
 
 Create `content/posts/my-first-note.md` with a date and title:
 
@@ -81,6 +100,9 @@ Browsers block `fetch()` of local files over `file://`, so serve over HTTP:
 
 ```bash
 cd minimal-blog
+npm ci --prefix scripts/vendor --ignore-scripts
+npm run build --prefix scripts/vendor
+python3 -B scripts/build_posts.py
 python3 -m http.server 8000
 # open http://localhost:8000
 ```
@@ -94,6 +116,21 @@ Edit your content in this folder, then run:
 ./push.sh "new blog post" # or pass your own message
 ```
 
+The local publishing script first pulls public posts and checks for conflicts.
 It mirrors the site files, excluding local notes, into the git repo and pushes to
 `main`. GitHub Actions builds and deploys to https://marvelim.github.io (live
 in about a minute). The repo path is set near the top of `push.sh`.
+
+
+## Publisher maintenance
+
+The separate Worker in `publisher/` uses the GitHub App callback
+`https://marvelim.github.io/write.html`. Keep CLIENT_ID, CLIENT_SECRET and
+SESSION_KEY (32 random bytes, base64) in Cloudflare Worker secrets.
+Use `cd publisher && npx wrangler deploy` after Worker code changes.
+The browser uses a PKCE redirect and holds the resulting encrypted ticket in
+memory for up to one hour. Reloading requires signing in again.
+
+Run `node tests/publisher.mjs` with Node 22+ and `python3 tests/writer.py`
+with Python Playwright and Chromium. These use simulated GitHub responses.
+Run `python3 tests/calendar.py` with a local HTTP server on port 8765.

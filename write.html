@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://marvelim-notes.marvelim.workers.dev; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Write — Notes</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/lib/vditor/dist/index.css">
+  <link rel="stylesheet" id="vditorKatexStyle" href="assets/lib/katex/katex.min.css">
+  <link rel="stylesheet" href="assets/styles.css?v=29">
+  <link rel="stylesheet" href="assets/write.css">
+  <script defer src="assets/lib/marked/marked.min.js"></script>
+  <script defer id="vditorKatexScript" src="assets/lib/katex/katex.min.js"></script>
+  <script defer id="vditorKatexChemScript" src="assets/lib/katex/mhchem.min.js"></script>
+  <script defer src="assets/lib/marked-katex-extension/lib/index.umd.js"></script>
+  <script defer src="assets/lib/dompurify/dist/purify.min.js"></script>
+  <script defer id="vditorIconScript" src="assets/lib/vditor/dist/js/icons/ant.js"></script>
+  <script defer src="assets/lib/vditor/dist/index.min.js"></script>
+  <script defer src="assets/markdown.js"></script>
+  <script defer src="assets/write.js"></script>
+</head>
+<body>
+  <main class="page writer">
+    <nav class="controls" aria-label="Notebook">
+      <a id="back" href="./#/notes">← Notes</a>
+      <button id="drafts">Drafts</button>
+      <button id="new">+ New</button>
+      <span class="space"></span>
+      <button id="tools" aria-label="More options" title="More options">•••</button>
+      <button id="post" class="primary" disabled>Post ↗</button>
+    </nav>
+    <div id="message" role="status" hidden></div>
+    <div id="paper" inert>
+      <textarea rows="1" id="title" aria-label="Title" placeholder="Untitled note" maxlength="200"></textarea>
+      <div class="meta">
+        <input id="date" type="date" aria-label="Note date" required min="1000-01-01" max="9999-12-31">
+        <span class="space"></span>
+        <div class="modes" role="group" aria-label="Editing mode">
+          <button data-mode="instant" aria-pressed="true">Instant</button>
+          <button data-mode="source">Source</button>
+          <button data-mode="split">Split</button>
+          <button data-mode="preview">Preview</button>
+        </div>
+      </div>
+      <section id="work" aria-label="Note body">
+        <div id="instant"></div>
+        <textarea hidden id="source" aria-label="Markdown source" placeholder="Write in Markdown…" spellcheck="false"></textarea>
+        <div hidden id="preview" class="content page-note"><article class="journal-entry"><div class="entry-body"></div></article></div>
+      </section>
+    </div>
+    <footer>
+      <span id="saved" role="status">Opening editor…</span>
+      <span class="space"></span><span id="count"></span>
+      <button id="focus" aria-pressed="false">Focus</button>
+    </footer>
+  </main>
+  <dialog id="panel" aria-labelledby="heading">
+    <button id="close" aria-label="Close">×</button>
+    <h2 id="heading"></h2>
+    <div id="options"></div>
+  </dialog>
+  <input type="file" id="import" accept=".md,.markdown,.txt" hidden>
+  <input type="file" id="image" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+</body>
+</html>
