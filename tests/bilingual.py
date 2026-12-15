@@ -38,10 +38,14 @@ def intercept(route):
     data = req.post_data_json
     requests.append(data)
     text = data["source"]
+    if text=="第二段" and data.get("segmented"):
+        return route.fulfill(headers=headers,status=422,json={"error":"Incomplete translation."})
     if "慢" in text:
         held.append(route)
         return
     if "错误" in text:
+        if data.get("segmented"):
+            return respond(route,"Correct ⟦0⟧")
         return respond(route,"dropped placeholder")
     translations = {"关于熵":"On entropy","我们考虑 ⟦0⟧ 的分布。":"Consider the distribution of ⟦0⟧.",
                     "下面是公式。":"The equation follows.","第二段":"The second paragraph.",
@@ -105,9 +109,18 @@ with sync_playwright() as pw:
     field=edit(6,"zh")
     field.fill("错误 $x$")
     expect(cell(6)).to_contain_text("Translation skipped")
-    field.fill("修订")
+    cell(6).get_by_role("button",name="Retranslate").click()
+    expect(cell(6)).to_contain_text("Correct")
+    expect(cell(6).locator(".katex")).to_have_count(1)
+    assert requests[-1]["segmented"] and requests[-1]["source"]=="错误 ⟦0⟧"
+    edit(6,"zh").fill("修订")
     expect(cell(6)).to_contain_text("Revision.")
-    assert len(requests)==7,requests
+    assert len(requests)==8,requests
+    cell(2).get_by_role("button",name="Retranslate").click()
+    p.locator("#panel").get_by_role("button",name="Retranslate").click()
+    expect(cell(2)).to_contain_text("Incomplete translation.")
+    expect(cell(2)).to_contain_text("A hand-edited sentence.")
+    expect(p.locator("#live")).to_have_text("Pause translation")
     p.locator("#live").click()
     expect(p.locator("#live")).to_have_text("Live translation")
     p.locator("#post").click()

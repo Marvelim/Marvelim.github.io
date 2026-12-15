@@ -70,3 +70,44 @@ const badKey = await call("/translate",part,ticket);
 assert.equal(badKey.status,503);
 assert.ok(!(await badKey.text()).includes("private upstream"));
 console.log("PASS: signed translation, missing key, input limits, fixed model, stream and credential isolation");
+
+let reply, seen, finish = "stop";
+globalThis.fetch = async (url, options) => {
+  assert.equal(url,"https://api.deepseek.com/chat/completions");
+  const data = JSON.parse(options.body);
+  assert.equal(data.stream,false);
+  assert.equal(data.response_format.type,"json_object");
+  seen = JSON.parse(data.messages[1].content);
+  assert.ok(!JSON.stringify(seen.pieces).includes("⟦"));
+  return Response.json({choices:[{finish_reason:finish,message:{content:JSON.stringify(reply)}}]});
+};
+async function translated(input) {
+  const response = await call("/translate",input,ticket);
+  assert.equal(response.status,200);
+  const sse = await response.text();
+  assert.ok(sse.endsWith("data: [DONE]\n\n"));
+  return JSON.parse(sse.split("\n")[0].slice(6)).choices[0].delta.content;
+}
+reply = {t3:"take action",t1:"and record",t2:"in state",t0:"Estimate",t4:"thereafter."};
+assert.equal(await translated({source:"估计⟦0⟧并记录⟦1⟧在状态⟦2⟧选择动作⟦3⟧之后。",context:"先前⟦0⟧"}),
+  "Estimate ⟦0⟧ and record ⟦1⟧ in state ⟦2⟧ take action ⟦3⟧ thereafter.");
+assert.equal(seen.context,"先前[symbol]");
+const indices = Array.from({length:31},(_,i)=>i);
+const quote = word => "> **Proposition**  \n>\n> 1. " + indices.map(i=>word+" ⟦"+i+"⟧").join(" ");
+reply = Object.fromEntries(indices.reverse().map(i=>["t"+i,"state"]));
+assert.equal(await translated({source:quote("状态")}),quote("state"));
+const retry = {...part,segmented:true};
+reply = {t0:"Original"};
+assert.equal(await translated(retry),"Original ⟦0⟧");
+for (reply of [{}, {t0:""}, {t0:"extra ⟦0⟧"}, {t0:"$fake$"}, {t0:"[bad](url)"}, {other:"wrong"}]) {
+  assert.equal((await call("/translate",retry,ticket)).status,422);
+}
+const link = {source:"参见[说明]⟦0⟧和代码 ⟦1⟧。",segmented:true};
+reply = {t0:"See [details]",t1:"and code"};
+assert.equal(await translated(link),"See [details]⟦0⟧ and code ⟦1⟧.");
+reply.t0 = "See details";
+assert.equal((await call("/translate",link,ticket)).status,422);
+finish = "length";
+reply = {t0:"truncated"};
+assert.equal((await call("/translate",retry,ticket)).status,422);
+console.log("PASS: structured retries, fixed formula order, multiline quotes and incomplete responses");
