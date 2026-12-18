@@ -23,7 +23,7 @@ title: Mingyu Li
   </div>
 </div>
 
-Hi! I’m Mingyu Li, an undergraduate in the [Turing Class](https://cfcs.pku.edu.cn/english/research/turing_program/introduction1/index.htm) at [Peking University](https://www.pku.edu.cn/), Beijing, China.
+Hi! I’m Mingyu Li, an undergraduate in the [Turing Class](https://cfcs.pku.edu.cn/english/research/turing_program/introduction1/index.htm) at [Peking University](https://www.pku.edu.cn/), Beijing, China. I’ve had the pleasure of collaborating with [Prof. Emily Fox](https://emilybfox.su.domains/) and [Prof. Hao Tang](https://ha0tang.github.io/). I’m grateful to both for their guidance and support.
 
 My research lies at the intersection of *AI and science*. I explore how generative models and other AI methods can accelerate scientific discovery across disciplines. I’m currently very interested in biomedicine.
 
@@ -31,12 +31,12 @@ I also jot down occasional thoughts and [notes](#/notes) here.
 
 ## Publications <small class="publication-legend">∗ Equal contribution · ✉ Corresponding author</small>
 
-- [**CellFluent: Unifying Cell Image Understanding and Generation**](https://arxiv.org/pdf/2612.05394)  
-  **Mingyu Li**<sup title="Equal contribution">∗</sup>, Dongxia Wu<sup title="Equal contribution">∗</sup>, Yuhui Zhang<sup title="Equal contribution">∗</sup>, Samantha Mutiti, Serena Yeung-Levy, Emma Lundberg, Emily B. Fox. *arXiv*, 2026.
-- [**PerturbCellRL: Aligning Distributions and Grounding Biology via Post-Training Perturbation Generators**](https://arxiv.org/pdf/2606.27752)  
-  Dongxia Wu<sup title="Equal contribution">∗</sup>, **Mingyu Li**<sup title="Equal contribution">∗</sup>, Yuhui Zhang, Anurendra Kumar, Emma Lundberg, Serena Yeung-Levy, Emily B. Fox<sup title="Corresponding author">✉</sup>. *ICLR*, 2027.
-- [**VibeAvatar: Aligning Phonetic Kinematics and Human Aesthetics for High-Fidelity Talking Avatar Synthesis**](https://arxiv.org/abs/2609.18632)  
-  Qilin Wang<sup title="Equal contribution">∗</sup>, **Mingyu Li**<sup title="Equal contribution">∗</sup>, Hao Tang<sup title="Corresponding author">✉</sup>. *ACM Multimedia*, 2026.
+- <span class="venue preprint">arXiv <time>2026</time></span> [**CellFluent: Unifying Cell Image Understanding and Generation**](https://arxiv.org/pdf/2612.05394)
+  <span class="authors">**Mingyu Li**<sup title="Equal contribution">∗</sup>, Dongxia Wu<sup title="Equal contribution">∗</sup>, Yuhui Zhang<sup title="Equal contribution">∗</sup>, Samantha Mutiti, Serena Yeung-Levy, Emma Lundberg, Emily B. Fox.</span>
+- <span class="venue">ICLR <time>2027</time></span> [**PerturbCellRL: Aligning Distributions and Grounding Biology via Post-Training Perturbation Generators**](https://arxiv.org/pdf/2606.27752)
+  <span class="authors">Dongxia Wu<sup title="Equal contribution">∗</sup>, **Mingyu Li**<sup title="Equal contribution">∗</sup>, Yuhui Zhang, Anurendra Kumar, Emma Lundberg, Serena Yeung-Levy, Emily B. Fox<sup title="Corresponding author">✉</sup>.</span>
+- <span class="venue"><abbr title="ACM Multimedia">ACM MM</abbr> <time>2026</time></span> [**VibeAvatar: Aligning Phonetic Kinematics and Human Aesthetics for High-Fidelity Talking Avatar Synthesis**](https://arxiv.org/abs/2609.18632)
+  <span class="authors">Qilin Wang<sup title="Equal contribution">∗</sup>, **Mingyu Li**<sup title="Equal contribution">∗</sup>, Hao Tang<sup title="Corresponding author">✉</sup>.</span>
 
 ## Experience
 
