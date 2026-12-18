@@ -25,7 +25,7 @@ title: Mingyu Li
 
 Hi! I’m Mingyu Li, an undergraduate in the [Turing Class](https://cfcs.pku.edu.cn/english/research/turing_program/introduction1/index.htm) at [Peking University](https://www.pku.edu.cn/), Beijing, China.
 
-My research focuses on the intersection of *AI and biomedicine*. I’m interested in applying emerging AI methods, particularly generative models, to biological and medical problems, with the aim of accelerating discovery and improving human health.
+My research lies at the intersection of *AI and science*. I explore how generative models and other AI methods can accelerate scientific discovery across disciplines. I’m currently very interested in biomedicine.
 
 I also jot down occasional thoughts and [notes](#/notes) here.
 
@@ -34,7 +34,7 @@ I also jot down occasional thoughts and [notes](#/notes) here.
 - [**CellFluent: Unifying Cell Image Understanding and Generation**](https://arxiv.org/pdf/2612.05394)  
   **Mingyu Li**<sup title="Equal contribution">∗</sup>, Dongxia Wu<sup title="Equal contribution">∗</sup>, Yuhui Zhang<sup title="Equal contribution">∗</sup>, Samantha Mutiti, Serena Yeung-Levy, Emma Lundberg, Emily B. Fox. *arXiv*, 2026.
 - [**PerturbCellRL: Aligning Distributions and Grounding Biology via Post-Training Perturbation Generators**](https://arxiv.org/pdf/2606.27752)  
-  Dongxia Wu<sup title="Equal contribution">∗</sup>, **Mingyu Li**<sup title="Equal contribution">∗</sup>, Yuhui Zhang, Anurendra Kumar, Emma Lundberg, Serena Yeung-Levy, Emily B. Fox<sup title="Corresponding author">✉</sup>. *arXiv*, 2026.
+  Dongxia Wu<sup title="Equal contribution">∗</sup>, **Mingyu Li**<sup title="Equal contribution">∗</sup>, Yuhui Zhang, Anurendra Kumar, Emma Lundberg, Serena Yeung-Levy, Emily B. Fox<sup title="Corresponding author">✉</sup>. *ICLR*, 2027.
 - [**VibeAvatar: Aligning Phonetic Kinematics and Human Aesthetics for High-Fidelity Talking Avatar Synthesis**](https://arxiv.org/abs/2609.18632)  
   Qilin Wang<sup title="Equal contribution">∗</sup>, **Mingyu Li**<sup title="Equal contribution">∗</sup>, Hao Tang<sup title="Corresponding author">✉</sup>. *ACM Multimedia*, 2026.
 
