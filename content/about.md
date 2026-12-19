@@ -25,7 +25,7 @@ title: Mingyu Li
 
 Hi! I’m Mingyu Li, an undergraduate in the [Turing Class](https://cfcs.pku.edu.cn/english/research/turing_program/introduction1/index.htm) at [Peking University](https://www.pku.edu.cn/), Beijing, China. I’ve had the pleasure of collaborating with [Prof. Emily Fox](https://emilybfox.su.domains/) and [Prof. Hao Tang](https://ha0tang.github.io/). I’m grateful to both for their guidance and support.
 
-My research lies at the intersection of *AI and science*. I explore how generative models and other AI methods can accelerate scientific discovery across disciplines. I’m also very interested in biomedicine.
+My research lies at the intersection of *AI and science*. I’m broadly interested in developing generative models and other AI methods to accelerate scientific discovery. I’m particularly excited about their potential in biomedicine.
 
 I also jot down occasional thoughts and [notes](#/notes) here.
 
