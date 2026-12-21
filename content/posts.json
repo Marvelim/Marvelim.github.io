@@ -1,5 +1,11 @@
 [
   {
+    "slug": "2026-12-21-mse-bias-2-variance-2fb34b",
+    "title": "MSE = Bias^2 + Variance",
+    "date": "2026-12-21",
+    "summary": ""
+  },
+  {
     "slug": "2026-12-15-work-1f32a8",
     "title": "Why Policy Iteration in Reinforcement Learning Works",
     "date": "2026-12-15",
