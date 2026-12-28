@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Index public Markdown posts for Notes and Blog. Run from the site root."""
+"""Index public Markdown posts for Notes. Run from the site root."""
 from datetime import date
 from pathlib import Path
 import json

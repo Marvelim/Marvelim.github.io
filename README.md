@@ -19,10 +19,9 @@ minimal-blog/
 
 - `/`            → `content/about.md`  (home)
 - `/#/about`     → `content/about.md`
-- `/#/notes`     → Search public notes by title, category and calendar date
+- `/#/notes`     → Browse short previews and filter by title, category and date
 - `/#/notes/2026-12` → Notes for a month (append `-23` for a single day)
 - `/#/note/slug` → Read one note
-- `/#/blog`      → The same public posts, newest first, with short previews
 - `/#/misc`      → `content/misc.md`
 
 ## Add a page
@@ -52,7 +51,7 @@ Markdown and KaTeX in place. Source keeps the literal text. Split shows source
 and live output together. Preview uses the public note renderer. Instant mode
 may normalize Markdown when editing. Use Source for exact formatting.
 
-Choose an existing category or type a new one. The optional Blog summary is
+Choose an existing category or type a new one. The optional summary is
 plain text. If you leave it empty, the index uses the first prose paragraph
 when available. For posts made up of equations or images, add a summary by hand.
 Deploy the publisher Worker with the updated editor so online edits save the
@@ -119,12 +118,12 @@ An optional `draft: true` keeps a post out of the calendar index, but files in
 `content/posts/` are publicly accessible once deployed; keep private writing in
 `content/notes/`.
 
-Run `python3 scripts/build_posts.py` to refresh Notes and Blog locally.
-`./push.sh` runs this automatically before publishing. Both views use
+Run `python3 scripts/build_posts.py` to refresh Notes locally.
+`./push.sh` runs this automatically before publishing. The list uses
 `content/posts.json`. The index accepts the older `course` field when
 `category` is missing. Notes without either field appear under Uncategorized.
 
-Notes starts with all titles. Filter by category, type part of a title or
+Notes shows the newest previews first. Filter by category, type part of a title or
 pick a day. The calendar highlights dates matching the current category and
 title search. Month arrows filter to that month. Arrow keys move between days
 when a date has focus. Bookmark the URL to keep the current filters.
