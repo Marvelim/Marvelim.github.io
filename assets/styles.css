@@ -540,6 +540,9 @@ body {
 .entry-category { position: relative; z-index: 1; }
 .journal-entry { min-width: 0; overflow-wrap: anywhere; }
 .journal-entry header { margin-bottom: 1.8rem; }
+.entry-body h2:has(+ .section-meta) { margin-bottom: .15rem; scroll-margin-top: 2rem; }
+.entry-body .section-meta { color: #696969; font-size: .93rem; text-align: left; }
+.section-meta a { font: .8rem var(--font-mono); text-decoration: none; }
 
 @media (max-width: 43rem) {
   .page:has(.page-notes) { padding-top: 2rem; }
@@ -549,6 +552,7 @@ body {
   .note-search { flex: 1 0 100%; border-bottom: 1px solid var(--line); }
   .calendar-grid .calendar-day { max-width: 2.25rem; height: 2.25rem; }
   .post-preview { padding: 1.35rem 0; }
+  .entry-body:has(.section-meta) p { text-align: left; hyphens: none; }
 }
 
 .entry-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2rem 0; }
