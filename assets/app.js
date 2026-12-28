@@ -1,4 +1,4 @@
-/* Markdown pages, searchable notes and blog previews. */
+/* Markdown pages and searchable note previews. */
 
 const DEFAULT_PAGE = "about";
 let renderVersion = 0;
@@ -43,33 +43,33 @@ async function renderPage(event) {
   const version = ++renderVersion;
   const seg = parseHash();
   const el = document.getElementById("content");
-  const [route, key] = seg;
-  if (["notes", "note", "blog"].includes(route)) {
-    const blog = route === "blog";
-    const detail = route === "note" || (blog && key);
-    const section = blog ? "Blog" : "Notes";
+  let [route, key] = seg;
+  // Preserve bookmarks from when the same posts had a separate Blog link.
+  if (route === "blog") {
+    route = key ? "note" : "notes";
+    history.replaceState(null, "", key ? "#/note/" + encodeURIComponent(key) : "#/notes");
+  }
+  if (route === "notes" || route === "note") {
     const wasNotes = el.classList.contains("page-notes");
-    setActiveNav(blog ? "blog" : "notes");
-    el.className = "content page-" + (detail ? "note" : route);
-    document.title = section + " — Mingyu Li";
+    setActiveNav("notes");
+    el.className = "content page-" + route;
+    document.title = "Notes — Mingyu Li";
     try {
       const posts = await loadPosts();
       if (version !== renderVersion) return;
-      if (detail) {
+      if (route === "note") {
         // Keep the canonical note URL while remembering the originating filters.
         if (wasNotes && event?.oldURL && !history.state?.archive) {
           history.replaceState({ archive: new URL(event.oldURL).hash }, "");
         }
-        renderPost(el, posts, key, version, blog);
-      } else if (blog) {
-        renderBlog(el, posts);
+        renderPost(el, posts, key, version);
       } else {
         renderNotes(el, posts, key);
       }
       if (!wasNotes || route !== "notes") window.scrollTo(0, 0);
     } catch {
       if (version !== renderVersion) return;
-      el.innerHTML = `<h1>${section}</h1><p>Couldn’t load the posts.</p><button class="notes-button" id="retry-notes">Try again</button>`;
+      el.innerHTML = `<h1>Notes</h1><p>Couldn’t load the posts.</p><button class="notes-button" id="retry-notes">Try again</button>`;
       el.querySelector("#retry-notes").onclick = renderPage;
     }
     return;
@@ -119,10 +119,10 @@ function categoryLink(category) {
   return `<a class="entry-category" href="#/notes?category=${encodeURIComponent(category)}">${escapeHtml(category)}</a>`;
 }
 
-function renderPost(el, posts, slug, version, blog) {
+function renderPost(el, posts, slug, version) {
   const post = posts.find(item => item.slug === slug);
-  const back = blog ? "#/blog" : history.state?.archive || "#/notes";
-  const label = blog ? "Blog" : back.startsWith("#/notes/") ? "the calendar" : "Notes";
+  const back = history.state?.archive || "#/notes";
+  const label = back.startsWith("#/notes/") ? "the calendar" : "Notes";
   el.innerHTML = `<div class="back"><a href="${escapeHtml(back)}">← Back to ${label}</a>
     ${post ? `<a class="edit-note" href="write.html?edit=${post.slug}">Edit</a>` : ""}</div>`;
   if (!post) {
@@ -154,16 +154,15 @@ function renderPost(el, posts, slug, version, blog) {
   read();
 }
 
-function renderBlog(el, posts) {
-  el.innerHTML = `<header class="notes-header"><h1>Blog<span class="notes-title-dot" aria-hidden="true">.</span></h1></header>
-    ${posts.map(post => `<article class="post-preview">
-      <div class="entry-meta">
-        <time datetime="${post.date}">${formatDate(post.date)}</time>
-        ${categoryLink(post.category)}
-      </div>
-      <h2><a href="#/blog/${post.slug}">${titleMarkup(post.title)}</a></h2>
-      ${post.summary ? `<p>${escapeHtml(post.summary)}</p>` : ""}
-    </article>`).join("") || "<p>No posts yet.</p>"}`;
+function previewMarkup(post) {
+  return `<article class="post-preview">
+    <div class="entry-meta">
+      <time datetime="${post.date}">${formatDate(post.date)}</time>
+      ${categoryLink(post.category)}
+    </div>
+    <h2><a href="#/note/${post.slug}">${titleMarkup(post.title)}</a></h2>
+    ${post.summary ? `<p>${escapeHtml(post.summary)}</p>` : ""}
+  </article>`;
 }
 
 function calendarMarkup(monthKey, selected, today) {
@@ -210,7 +209,6 @@ function renderNotes(el, posts, key) {
   const previous = document.activeElement;
   const focusControl = previous?.dataset.calendarControl;
   const focusDay = previous?.dataset.day;
-  const focusCategory = previous?.dataset.category;
   const calendarOpen = Boolean(date && (focusControl || focusDay || !previous?.closest(".archive")));
   const selectedLabel = !date ? "" : validDate(date) ? formatDate(date) :
     formatDate(month + "-01", { month: "long", year: "numeric" });
@@ -220,12 +218,12 @@ function renderNotes(el, posts, key) {
       <a class="write-note" href="write.html?date=${validDate(date) ? date : today}">+ Write</a>
     </header>
     <div class="archive">
-      <div class="note-search">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-        <input type="search" aria-label="Search notes by title" placeholder="Search by title" value="${escapeHtml(params.get("q") || "")}">
-      </div>
-      <aside class="note-filters" aria-label="Filter notes">
+      <div class="note-filters" role="search" aria-label="Filter notes">
         <div class="filter-controls">
+          <div class="note-search">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            <input type="search" aria-label="Search notes by title" placeholder="Search by title" value="${escapeHtml(params.get("q") || "")}">
+          </div>
           <button aria-expanded="${calendarOpen}" aria-controls="calendar">
             <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6M17 2v6M3 11h18"/></svg>
             Calendar
@@ -236,12 +234,11 @@ function renderNotes(el, posts, key) {
           </button>
         </div>
         ${calendarMarkup(month, date, today)}
-        <section class="categories" id="categories">
-          <h2>Categories</h2>
+        <section class="categories" id="categories" aria-label="Categories">
           ${choices.map(([name, count]) => `<button data-category="${escapeHtml(name)}" aria-pressed="${name === category}">
             ${escapeHtml(name || "All notes")}<span>${count}</span></button>`).join("")}
         </section>
-      </aside>
+      </div>
       <section class="note-results" aria-label="Notes" aria-live="polite"></section>
     </div>`;
 
@@ -281,18 +278,7 @@ function renderNotes(el, posts, key) {
         ${escapeHtml([category, matches.length + (matches.length === 1 ? " note" : " notes")].filter(Boolean).join(" · "))}</span>
         <a href="#/notes">Clear all</a></div>`;
     }
-    let year;
-    for (const post of matches) {
-      if (!date && year !== post.date.slice(0, 4)) {
-        year = post.date.slice(0, 4);
-        html += `<h2 class="note-year">${year}</h2>`;
-      }
-      html += `<article class="note-row">
-        <time datetime="${post.date}">${formatDate(post.date, { month: "short", day: "numeric" })}</time>
-        <div><h3><a href="#/note/${post.slug}">${titleMarkup(post.title)}</a></h3>
-        <span>${escapeHtml(post.category)}</span></div>
-      </article>`;
-    }
+    html += matches.map(previewMarkup).join("");
     if (!matches.length) {
       const message = !posts.length ? "The first note will appear here." :
         validDate(date) && !category && !query ? "No notes on this day." : "No matching notes.";
@@ -315,14 +301,14 @@ function renderNotes(el, posts, key) {
   };
   el.querySelectorAll("[data-category]").forEach(button => {
     button.onclick = () => {
+      el.querySelector('[aria-controls="categories"]').focus({ preventScroll: true });
       togglePanel(null);
       location.hash = archiveURL(date, button.dataset.category);
     };
-    if (button.dataset.category === focusCategory) {
-      const target = button.offsetWidth ? button : el.querySelector('[aria-controls="categories"]');
-      target.focus({ preventScroll: true });
-    }
   });
+  if (previous?.getAttribute("aria-controls") === "categories") {
+    el.querySelector('[aria-controls="categories"]').focus({ preventScroll: true });
+  }
   const navigate = key => { location.hash = archiveURL(key, category); };
   el.querySelectorAll("[data-day]").forEach(button => {
     button.onclick = () => navigate(button.dataset.day === date ? "" : button.dataset.day);
