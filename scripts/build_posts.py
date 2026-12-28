@@ -8,6 +8,19 @@ import re
 from build_notes import parse_frontmatter
 
 
+def dated_sections(text):
+    """Index section permalinks written as [YYYY-MM-DD](#/note/slug) · Topic."""
+    pattern = (r"^## (?P<title>[^\n]+)\n\s*"
+               r"\[(?P<date>\d{4}-\d{2}-\d{2})\]\(#/note/(?P<slug>[\w-]+)\)"
+               r" · (?P<category>[^\n]+)")
+    sections = []
+    for match in re.finditer(pattern, text, re.M | re.ASCII):
+        section = match.groupdict()
+        date.fromisoformat(section["date"])
+        sections.append(section)
+    return sections
+
+
 def excerpt(text):
     """Use the first prose paragraph when there is no hand-written summary."""
     body = re.sub(r"\A---\s*\n.*?\n---\s*\n?", "", text, count=1, flags=re.S)
@@ -46,6 +59,15 @@ def build_index(root=Path(".")):
             "category": meta.get("category") or meta.get("course") or "Uncategorized",
             "summary": meta.get("summary") or excerpt(text),
         })
+        sections = dated_sections(text)
+        if sections:
+            posts[-1]["sections"] = sections
+    slugs = set()
+    for post in posts:
+        for entry in [post, *post.get("sections", [])]:
+            if entry["slug"] in slugs:
+                raise ValueError(f"Duplicate note permalink: {entry['slug']}")
+            slugs.add(entry["slug"])
     posts.sort(key=lambda post: (post["date"], post["slug"]), reverse=True)
     (root / "content/posts.json").write_text(
         json.dumps(posts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

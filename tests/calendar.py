@@ -28,6 +28,12 @@ with tempfile.TemporaryDirectory() as directory:
     build_index(root)
     first, = json.loads((root / "content/posts.json").read_text())
     assert first["category"] == "RL" and first["summary"] == "Preview"
+    local.write_text(local.read_text() + "\n\n## A short lesson\n\n[2023-01-12](#/note/lesson) · Theory\n")
+    build_index(root)
+    first, = json.loads((root / "content/posts.json").read_text())
+    assert first["sections"] == [
+        {"title": "A short lesson", "slug": "lesson", "date": "2023-01-12", "category": "Theory"}
+    ]
     original.write_text(original.read_text() + " changed")
     assert not only_added_metadata(local, original)
     (posts_dir / "invalid.md").write_text("---\ndate: 2026-02-29\n---\nInvalid")
@@ -67,7 +73,8 @@ with sync_playwright() as p:
 
     # Exercise the combined filters without changing the public posts.
     fixtures = [
-        {"slug": "first", "date": "2026-10-20", "title": "First note", "category": "RL & AI", "summary": "Short preview"},
+        {"slug": "first", "date": "2026-10-20", "title": "First note", "category": "RL & AI", "summary": "Short preview",
+         "sections": first["sections"]},
         {"slug": "second", "date": "2026-10-20", "title": "Second note"},
         {"slug": "older", "date": "2026-09-02", "title": "Older note", "category": "RL & AI"},
     ]
@@ -138,6 +145,13 @@ with sync_playwright() as p:
     page.get_by_role("link", name="Back to Notes").click()
     page.locator(".post-preview .entry-category").first.click()
     expect(page.locator(".post-preview")).to_have_count(2)
+    page.goto("http://127.0.0.1:8765/#/notes?q=lesson")
+    expect(page.locator(".post-preview")).to_have_count(1)
+    expect(page.locator(".post-preview h2 a")).to_have_attribute("href", "#/note/lesson")
+    page.goto("http://127.0.0.1:8765/#/notes/2023-01-12?category=Theory")
+    page.get_by_role("link", name="First note", exact=True).click()
+    expect(page.locator(".edit-note")).to_have_attribute("href", "write.html?edit=first")
+    expect(page.locator(".entry-body")).to_contain_text("Hello calendar.")
     page.goto("http://127.0.0.1:8765/#/note/missing")
     expect(page.locator("h1")).to_have_text("Note not found")
     page.get_by_role("link", name="About", exact=True).click()

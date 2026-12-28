@@ -81,7 +81,10 @@ with sync_playwright() as playwright:
         page.get_by_text("Export Markdown").click()
     assert "title: More" in result.value.path().read_text()
     assert "category: Reinforcement Learning" in result.value.path().read_text()
-    page.locator("#import").set_input_files(root/"content/posts/boltzmann-distribution.md")
+    page.locator("#import").set_input_files({
+        "name": "sample.md", "mimeType": "text/markdown",
+        "buffer": b"---\ntitle: Boltzmann distribution\ncategory: Statistical Mechanics\n---\n\n$x^2$"
+    })
     expect(page.locator("#title")).to_have_value("Boltzmann distribution")
     expect(page.locator("#category")).to_have_value("Statistical Mechanics")
     expect(page.locator("#instant .katex")).to_have_count(1)

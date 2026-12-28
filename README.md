@@ -128,6 +128,23 @@ pick a day. The calendar highlights dates matching the current category and
 title search. Month arrows filter to that month. Arrow keys move between days
 when a date has focus. Bookmark the URL to keep the current filters.
 
+### Short notes
+
+Add a section to `content/posts/some-unforgettable-lessons.md` for each reminder.
+Keep a blank line between its heading and its dated permalink, for example
+
+```markdown
+## A new observation
+
+[2026-12-28](#/note/a-new-observation) · Statistics
+
+The part I want to remember.
+```
+
+Use a unique link for each entry and keep that link when editing. The list
+shows one collection. Search, category and date filters can open its sections.
+Update the date at the top of the file when adding a new reminder.
+
 ## Local notes
 
 Notes are kept in the local `minimal-blog/content/notes/` folder for personal use.

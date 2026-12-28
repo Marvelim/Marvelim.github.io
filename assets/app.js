@@ -120,7 +120,7 @@ function categoryLink(category) {
 }
 
 function renderPost(el, posts, slug, version) {
-  const post = posts.find(item => item.slug === slug);
+  const post = posts.find(item => item.slug === slug || item.sections?.some(section => section.slug === slug));
   const back = history.state?.archive || "#/notes";
   const label = back.startsWith("#/notes/") ? "the calendar" : "Notes";
   el.innerHTML = `<div class="back"><a href="${escapeHtml(back)}">← Back to ${label}</a>
@@ -144,7 +144,16 @@ function renderPost(el, posts, slug, version) {
   async function read() {
     try {
       const text = await fetchText(`content/posts/${post.slug}.md`);
-      if (version === renderVersion) target.innerHTML = postBody(text, post.slug, post.title);
+      if (version !== renderVersion) return;
+      target.innerHTML = postBody(text, post.slug, post.title);
+      for (const section of post.sections || []) {
+        const link = target.querySelector(`a[href="#/note/${section.slug}"]`);
+        const meta = link?.closest("p");
+        if (!meta) continue;
+        meta.className = "section-meta";
+        link.textContent = formatDate(section.date);
+        if (section.slug === slug) meta.previousElementSibling?.scrollIntoView();
+      }
     } catch {
       if (version !== renderVersion) return;
       target.innerHTML = '<p>This note couldn’t be loaded.</p><button class="notes-button">Try again</button>';
@@ -160,8 +169,8 @@ function previewMarkup(post) {
       <time datetime="${post.date}">${formatDate(post.date)}</time>
       ${categoryLink(post.category)}
     </div>
-    <h2><a href="#/note/${post.slug}">${titleMarkup(post.title)}</a></h2>
-    ${post.summary ? `<p>${escapeHtml(post.summary)}</p>` : ""}
+    <h2><a href="#/note/${post.slug}">${titleMarkup(post.parent?.title || post.title)}</a></h2>
+    ${post.parent ? `<p>${titleMarkup(post.title)}</p>` : post.summary ? `<p>${escapeHtml(post.summary)}</p>` : ""}
   </article>`;
 }
 
@@ -201,10 +210,18 @@ function renderNotes(el, posts, key) {
   const date = validDate(key) || validDate(`${key}-01`) ? key : "";
   const params = new URLSearchParams(location.hash.split("?")[1]);
   const category = params.get("category") || "";
-  const inCategory = category ? posts.filter(post => post.category === category) : posts;
+  // Keep a collection together in the feed, but let filters find individual entries.
+  const entries = posts.flatMap(post => [
+    post, ...(post.sections || []).map(section => ({ ...section, parent: post }))
+  ]);
+  const inCategory = entries.filter(entry => !category || entry.category === category)
+    .sort((a, b) => b.date.localeCompare(a.date));
   const month = (date || inCategory[0]?.date || posts[0]?.date || today).slice(0, 7);
   const categories = new Map();
-  for (const post of posts) categories.set(post.category, (categories.get(post.category) || 0) + 1);
+  for (const post of posts) {
+    const topics = new Set([post.category, ...(post.sections || []).map(section => section.category)]);
+    for (const topic of topics) categories.set(topic, (categories.get(topic) || 0) + 1);
+  }
   const choices = [["", posts.length], ...Array.from(categories).sort(([a, n], [b, m]) => m - n || a.localeCompare(b))];
   const previous = document.activeElement;
   const focusControl = previous?.dataset.calendarControl;
@@ -254,15 +271,19 @@ function renderNotes(el, posts, key) {
     const normalize = text => text.normalize("NFKC").toLowerCase().replace(/\^(?=[\d*])/g, "");
     const query = normalize(search.value.trim());
     const found = inCategory.filter(post => normalize(post.title).includes(query));
-    const matches = found.filter(post => post.date.startsWith(date));
+    const matches = new Map();
     const byDate = new Map();
     for (const post of found) {
+      const owner = post.parent || post;
+      if (post.date.startsWith(date) && (!matches.has(owner) || (date && post.parent))) {
+        matches.set(owner, post);
+      }
       if (!post.date.startsWith(month)) continue;
-      if (!byDate.has(post.date)) byDate.set(post.date, []);
-      byDate.get(post.date).push(post.title);
+      if (!byDate.has(post.date)) byDate.set(post.date, new Map());
+      byDate.get(post.date).set(owner, post.title);
     }
     for (const button of el.querySelectorAll("[data-day]")) {
-      const titles = byDate.get(button.dataset.day) || [];
+      const titles = Array.from(byDate.get(button.dataset.day)?.values() || []);
       button.classList.toggle("has-notes", titles.length > 0);
       button.title = titles.join(" · ");
       button.setAttribute("aria-label", `${button.dataset.label}, ${titles.length} ${titles.length === 1 ? "note" : "notes"}`);
@@ -275,11 +296,11 @@ function renderNotes(el, posts, key) {
     if (date || category || query) {
       html = `<div class="filtered-heading">
         <span>${date ? `<a href="${escapeHtml(archiveURL("", category))}" aria-label="Remove date filter">${selectedLabel} ×</a> · ` : ""}
-        ${escapeHtml([category, matches.length + (matches.length === 1 ? " note" : " notes")].filter(Boolean).join(" · "))}</span>
+        ${escapeHtml([category, matches.size + (matches.size === 1 ? " note" : " notes")].filter(Boolean).join(" · "))}</span>
         <a href="#/notes">Clear all</a></div>`;
     }
-    html += matches.map(previewMarkup).join("");
-    if (!matches.length) {
+    html += Array.from(matches.values(), previewMarkup).join("");
+    if (!matches.size) {
       const message = !posts.length ? "The first note will appear here." :
         validDate(date) && !category && !query ? "No notes on this day." : "No matching notes.";
       html += `<div class="notes-empty"><p>${message}</p></div>`;
