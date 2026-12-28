@@ -1,6 +1,8 @@
 ---
 title: MSE = Bias^2 + Variance
 date: 2026-12-21
+category: Statistics
+summary: Expanding the squared error around the mean of an estimator shows why the cross term vanishes.
 ---
 
 $$

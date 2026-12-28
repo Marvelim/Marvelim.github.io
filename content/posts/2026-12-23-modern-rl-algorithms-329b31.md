@@ -1,6 +1,8 @@
 ---
 title: Modern RL algorithms
 date: 2026-12-23
+category: Reinforcement Learning
+summary: How do we estimate a policy gradient from sampled trajectories? From REINFORCE and baselines to one-step actor–critic and trust regions.
 ---
 
 In modern reinforcement learning, one generally optimizes a policy $\pi(a \mid s, \theta)$. For episodic tasks, that is, tasks that can terminate in time, the objective that is generally optimized is the value function at the start of the task.

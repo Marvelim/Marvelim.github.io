@@ -9,8 +9,8 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="assets/lib/vditor/dist/index.css">
   <link rel="stylesheet" id="vditorKatexStyle" href="assets/lib/katex/katex.min.css">
-  <link rel="stylesheet" href="assets/styles.css?v=29">
-  <link rel="stylesheet" href="assets/write.css?v=3">
+  <link rel="stylesheet" href="assets/styles.css?v=32">
+  <link rel="stylesheet" href="assets/write.css?v=5">
   <script defer src="assets/lib/marked/marked.min.js"></script>
   <script defer id="vditorKatexScript" src="assets/lib/katex/katex.min.js"></script>
   <script defer id="vditorKatexChemScript" src="assets/lib/katex/mhchem.min.js"></script>
@@ -20,7 +20,7 @@
   <script defer src="assets/lib/vditor/dist/index.min.js"></script>
   <script defer src="assets/markdown.js"></script>
   <script defer src="assets/bilingual.js?v=2"></script>
-  <script defer src="assets/write.js?v=2"></script>
+  <script defer src="assets/write.js?v=4"></script>
 </head>
 <body>
   <main class="page writer">
@@ -37,7 +37,8 @@
       <textarea rows="1" id="title" aria-label="Title" placeholder="Untitled note" maxlength="200"></textarea>
       <div class="meta">
         <input id="date" type="date" aria-label="Note date" required min="1000-01-01" max="9999-12-31">
-        <span class="space"></span>
+        <input id="category" type="text" aria-label="Category" list="categories" placeholder="Category" maxlength="100">
+        <datalist id="categories"></datalist>
         <div class="modes" role="group" aria-label="Editing mode">
           <button data-mode="instant" aria-pressed="true">Instant</button>
           <button data-mode="source">Source</button>
@@ -46,6 +47,7 @@
           <button data-mode="preview">Preview</button>
         </div>
       </div>
+      <textarea id="summary" rows="1" aria-label="Blog summary" placeholder="Blog summary (optional)" maxlength="1000"></textarea>
       <section id="work" aria-label="Note body">
         <section id="parallel" hidden aria-label="Bilingual editor">
           <div class="translation-bar">

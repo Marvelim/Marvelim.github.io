@@ -58,7 +58,7 @@ function drafts(method, arg) {
 }
 function blank(date) {
   return { id: crypto.randomUUID(), title: "", date: validDate(date) ? date : dateKey(new Date()),
-    summary: "", body: "", updated: 0 };
+    category: "", summary: "", body: "", updated: 0 };
 }
 function slugFor(n) {
   const words = n.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60).replace(/^-|-$/g, "");
@@ -66,11 +66,13 @@ function slugFor(n) {
 }
 function markdown(n) {
   return "---\ntitle: " + n.title.trim() + "\ndate: " + n.date +
+    (n.category?.trim() ? "\ncategory: " + n.category.trim() : "") +
     (n.summary ? "\nsummary: " + n.summary.trim() : "") + "\n---\n\n" + n.body;
 }
 function fromMarkdown(text, fallback) {
   const { meta, body } = parseFrontmatter(text.replace(/\r\n/g, "\n"));
-  return { ...blank(meta.date), title: meta.title || fallback, summary: meta.summary || "", body };
+  return { ...blank(meta.date), title: meta.title || fallback,
+    category: meta.category || meta.course || "", summary: meta.summary || "", body };
 }
 async function blobSha(text) {
   const bytes = encoder.encode(text);
@@ -92,6 +94,7 @@ function fit(field) {
 }
 function display() {
   fit(titleField);
+  fit(byId("summary"));
   if (mode === "source") fit(source);
   if (mode === "split" || mode === "preview") {
     document.querySelector("#preview .entry-body").innerHTML = postBody(markdown(note), slugFor(note), note.title.trim());
@@ -162,6 +165,8 @@ function openNote(n) {
   unsaved = false;
   titleField.value = n.title;
   dateField.value = n.date;
+  byId("category").value = n.category || "";
+  byId("summary").value = n.summary || "";
   byId("back").href = "./#/notes/" + n.date;
   byId("saved").textContent = n.updated ? "Saved locally" : n.sha ? "Published version" : "New draft";
   history.replaceState(null, "", "write.html?draft=" + n.id + (n.slug ? "&edit=" + n.slug : "&date=" + n.date));
@@ -192,6 +197,19 @@ function bindEditor() {
     }
   };
   dateField.oninput = () => change({ date: dateField.value });
+  byId("category").oninput = e => change({ category: e.target.value });
+  byId("summary").oninput = ({ target }) => {
+    target.value = target.value.replace(/[\r\n]+/g, " ");
+    change({ summary: target.value });
+  };
+  // Suggestions are optional, including when writing offline.
+  byId("category").addEventListener("focus", async () => {
+    try {
+      const posts = await (await fetch("content/posts.json")).json();
+      const names = new Set(posts.map(post => post.category || post.course).filter(Boolean));
+      for (const name of [...names].sort()) byId("categories").append(new Option(name, name));
+    } catch { /* Free text still works without the public index. */ }
+  }, { once: true });
   source.oninput = () => change({ body: source.value });
   document.querySelectorAll("[data-mode]").forEach(button => {
     button.onclick = () => switchMode(button.dataset.mode);
@@ -306,8 +324,8 @@ async function publish(selected) {
   notice("Sending to GitHub…");
   try {
     await flush();
-    const { title, date, body, summary, sha } = selected;
-    const result = await api("/post", { slug, title, date, body, summary, sha });
+    const { title, date, body, category, summary, sha } = selected;
+    const result = await api("/post", { slug, title, date, body, category, summary, sha });
     note.sha = result.sha;
     note.slug = slug;
     byId("back").href = "./#/notes/" + date;
