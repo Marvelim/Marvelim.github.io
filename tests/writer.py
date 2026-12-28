@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parents[1]
 origin = "https://marvelim.github.io"
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch()
-    page = browser.new_page(viewport={"width": 1150, "height": 850})
+    page = browser.new_page(viewport={"width": 1150, "height": 850}, service_workers="block")
     page.set_default_timeout(5000)
     errors, posts = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -42,6 +42,8 @@ with sync_playwright() as playwright:
     expect(page.locator("#post")).to_be_enabled()
     expect(page.locator("#date")).to_have_value("2026-12-14")
     page.locator("#title").fill("数学 · A test")
+    page.locator("#category").fill("Reinforcement Learning")
+    page.locator("#summary").fill("A short preview.")
     page.locator("#instant .vditor-ir pre[contenteditable=true]").click()
     page.keyboard.insert_text("**你好** $x^2$ 中文")
     page.keyboard.press("Enter")
@@ -55,6 +57,8 @@ with sync_playwright() as playwright:
     page.reload()
     expect(page.locator("#instant .katex")).to_have_count(2)
     expect(page.locator("#title")).to_have_value("数学 · A test")
+    expect(page.locator("#category")).to_have_value("Reinforcement Learning")
+    expect(page.locator("#summary")).to_have_value("A short preview.")
     page.locator("#new").click()
     expect(page.locator("#title")).to_have_value("")
     page.locator("#title").fill("Second draft")
@@ -66,6 +70,7 @@ with sync_playwright() as playwright:
     page.get_by_text("Post to GitHub").click()
     expect(page.locator("#saved")).to_have_text("Committed")
     assert len(posts)==1 and posts[0]["date"]=="2026-12-14" and "sha" not in posts[0]
+    assert posts[0]["category"] == "Reinforcement Learning" and posts[0]["summary"] == "A short preview."
     page.locator("#title").fill("More")
     page.locator("#post").click()
     page.get_by_text("Update on GitHub").click()
@@ -75,8 +80,10 @@ with sync_playwright() as playwright:
     with page.expect_download() as result:
         page.get_by_text("Export Markdown").click()
     assert "title: More" in result.value.path().read_text()
+    assert "category: Reinforcement Learning" in result.value.path().read_text()
     page.locator("#import").set_input_files(root/"content/posts/boltzmann-distribution.md")
     expect(page.locator("#title")).to_have_value("Boltzmann distribution")
+    expect(page.locator("#category")).to_have_value("Statistical Mechanics")
     expect(page.locator("#instant .katex")).to_have_count(1)
     page.locator("#image").set_input_files({"name":"test.png","mimeType":"image/png","buffer":base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZSLsAAAAASUVORK5CYII=")})
     expect(page.locator("#instant img[src^='data:image']")).to_have_count(1)

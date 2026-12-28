@@ -1,6 +1,8 @@
 ---
 title: Boltzmann distribution
 date: 2026-10-20
+category: Statistical Mechanics
+summary: The probability of a state at thermal equilibrium, expressed in terms of its energy, the temperature and the partition function.
 ---
 
 $$

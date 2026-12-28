@@ -66,16 +66,18 @@ async function login(env, { code, verifier }) {
   return reply({ ticket: await seal(env, token) });
 }
 
-async function publish(token, { slug, title, date, summary, body, sha }) {
+async function publish(token, { slug, title, date, category = "", summary, body, sha }) {
   if (typeof slug !== "string" || !/^[a-zA-Z0-9_-]{1,160}$/.test(slug) ||
       typeof title !== "string" || !title.trim() || title.length > 200 ||
+      typeof category !== "string" || category.length > 100 || /[\r\n\0]/.test(category) ||
       typeof summary !== "string" || summary.length > 1000 || /[\r\n\0]/.test(title + summary) ||
       typeof date !== "string" || !/^[1-9]\d{3}-\d\d-\d\d$/.test(date) ||
       !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date ||
       typeof body !== "string" || !body.trim() || (sha !== undefined && !/^[a-f0-9]{40}$/.test(sha))) {
-    return error("Check the note title, date and text.", 400);
+    return error("Check the note title, date, category, summary and text.", 400);
   }
   const md = "---\ntitle: " + title.trim() + "\ndate: " + date +
+    (category.trim() ? "\ncategory: " + category.trim() : "") +
     (summary.trim() ? "\nsummary: " + summary.trim() : "") + "\n---\n\n" + body;
   const bytes = utf8.encode(md);
   if (bytes.length > 1000000) return error("The note exceeds 1 MB. Reduce image sizes.", 413);

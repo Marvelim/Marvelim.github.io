@@ -1,7 +1,7 @@
 # minimal-blog
 
 A deliberately small, light, editorial personal site. Every page is written in
-**Markdown + LaTeX** — GitHub Actions prepares the browser libraries and calendar at deployment.
+**Markdown + LaTeX** — GitHub Actions prepares the browser libraries and post index at deployment.
 
 ## How it works
 
@@ -19,7 +19,10 @@ minimal-blog/
 
 - `/`            → `content/about.md`  (home)
 - `/#/about`     → `content/about.md`
-- `/#/notes`     → Notes calendar
+- `/#/notes`     → Search public notes by title, category and calendar date
+- `/#/notes/2026-12` → Notes for a month (append `-23` for a single day)
+- `/#/note/slug` → Read one note
+- `/#/blog`      → The same public posts, newest first, with short previews
 - `/#/misc`      → `content/misc.md`
 
 ## Add a page
@@ -48,6 +51,12 @@ Open **Notes → + Write**, or **Edit** on a note’s own page. Instant mode ren
 Markdown and KaTeX in place. Source keeps the literal text. Split shows source
 and live output together. Preview uses the public note renderer. Instant mode
 may normalize Markdown when editing. Use Source for exact formatting.
+
+Choose an existing category or type a new one. The optional Blog summary is
+plain text. If you leave it empty, the index uses the first prose paragraph
+when available. For posts made up of equations or images, add a summary by hand.
+Deploy the publisher Worker with the updated editor so online edits save the
+category in the Markdown file.
 
 Drafts live in IndexedDB for this browser and origin. Cmd/Ctrl+S saves locally.
 The options menu imports and exports Markdown, inserts images and signs out.
@@ -89,7 +98,7 @@ Manual editing and publishing work without a DeepSeek key.
 Run `python3 tests/bilingual.py` with Python Playwright and Chromium to test
 the editor with simulated translation streams and no API charges.
 
-## Publish a calendar note locally
+## Publish a note locally
 
 Create `content/posts/my-first-note.md` with a date and title:
 
@@ -97,6 +106,7 @@ Create `content/posts/my-first-note.md` with a date and title:
 ---
 title: A small observation
 date: 2026-10-20
+category: Reinforcement Learning
 summary: An optional short description.
 ---
 
@@ -109,11 +119,15 @@ An optional `draft: true` keeps a post out of the calendar index, but files in
 `content/posts/` are publicly accessible once deployed; keep private writing in
 `content/notes/`.
 
-Run `python3 scripts/build_posts.py` to refresh the calendar locally.
-`./push.sh` runs this automatically before publishing. Click a date to read all
-of that day's notes below the calendar; click a note title for its own link.
-Month arrows, Today, and Latest note navigate the calendar. Arrow keys move
-between dates when the calendar has focus. Date URLs can be bookmarked.
+Run `python3 scripts/build_posts.py` to refresh Notes and Blog locally.
+`./push.sh` runs this automatically before publishing. Both views use
+`content/posts.json`. The index accepts the older `course` field when
+`category` is missing. Notes without either field appear under Uncategorized.
+
+Notes starts with all titles. Filter by category, type part of a title or
+pick a day. The calendar highlights dates matching the current category and
+title search. Month arrows filter to that month. Arrow keys move between days
+when a date has focus. Bookmark the URL to keep the current filters.
 
 ## Local notes
 

@@ -1,8 +1,20 @@
 """Merge edits from the writing folder and GitHub before mirroring public content."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
+
+
+def only_added_metadata(local, remote):
+    """Allow annotating a new online post only if every original byte is intact."""
+    if local.suffix != ".md":
+        return False
+    head, separator, body = local.read_bytes().partition(b"\n---\n")
+    if not separator or not head.startswith(b"---\n"):
+        return False
+    original = re.sub(rb"\n(?:category|summary):[^\r\n]*", b"", head)
+    return original + separator + body == remote.read_bytes()
 
 
 def sync(source, repo, base):
@@ -32,6 +44,8 @@ def sync(source, repo, base):
             continue
         if there and (here is None or here == old):
             pull.append(name)
+        elif here and there and old is None and only_added_metadata(source / name, repo / name):
+            continue
         elif there != old:
             conflicts.append(name)
     if conflicts:

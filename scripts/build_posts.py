@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Index public Markdown posts for the Notes calendar. Run from the site root."""
+"""Index public Markdown posts for Notes and Blog. Run from the site root."""
 from datetime import date
 from pathlib import Path
 import json
@@ -8,10 +8,26 @@ import re
 from build_notes import parse_frontmatter
 
 
+def excerpt(text):
+    """Use the first prose paragraph when there is no hand-written summary."""
+    body = re.sub(r"\A---\s*\n.*?\n---\s*\n?", "", text, count=1, flags=re.S)
+    body = re.sub(r"^```.*?^```[^\n]*|\$\$.*?\$\$", "\n\n", body, flags=re.M | re.S)
+    for paragraph in re.split(r"\n\s*\n", body):
+        paragraph = re.sub(r"^#{1,6}\s+.*$", "", paragraph, flags=re.M)
+        paragraph = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", paragraph)
+        paragraph = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", paragraph)
+        paragraph = re.sub(r"<[^>]+>|\*\*|__|`", "", paragraph)
+        line = " ".join(paragraph.split())
+        if line:
+            return line if len(line) <= 180 else line[:179].rstrip() + "…"
+    return ""
+
+
 def build_index(root=Path(".")):
     posts = []
     for path in sorted((root / "content/posts").glob("*.md")):
-        meta = parse_frontmatter(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        meta = parse_frontmatter(text)
         if meta.get("draft", "").lower() == "true":
             continue
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", path.stem):
@@ -27,7 +43,8 @@ def build_index(root=Path(".")):
             "slug": path.stem,
             "title": meta.get("title", "").strip() or path.stem,
             "date": day,
-            "summary": meta.get("summary", ""),
+            "category": meta.get("category") or meta.get("course") or "Uncategorized",
+            "summary": meta.get("summary") or excerpt(text),
         })
     posts.sort(key=lambda post: (post["date"], post["slug"]), reverse=True)
     (root / "content/posts.json").write_text(

@@ -1,14 +1,37 @@
 [
   {
+    "slug": "2026-12-23-modern-rl-algorithms-329b31",
+    "title": "Modern RL algorithms",
+    "date": "2026-12-23",
+    "category": "Reinforcement Learning",
+    "summary": "How do we estimate a policy gradient from sampled trajectories? From REINFORCE and baselines to one-step actor–critic and trust regions."
+  },
+  {
+    "slug": "2026-12-21-mse-bias-2-variance-2fb34b",
+    "title": "MSE = Bias^2 + Variance",
+    "date": "2026-12-21",
+    "category": "Statistics",
+    "summary": "Expanding the squared error around the mean of an estimator shows why the cross term vanishes."
+  },
+  {
+    "slug": "2026-12-15-work-1f32a8",
+    "title": "Why Policy Iteration in Reinforcement Learning Works",
+    "date": "2026-12-15",
+    "category": "Reinforcement Learning",
+    "summary": "A proof of policy improvement using the performance difference lemma, followed by algorithms for learning when the transition probabilities are unknown."
+  },
+  {
     "slug": "2026-11-05-quick-notes",
     "title": "What is Q^*(s, a)",
     "date": "2026-11-05",
-    "summary": ""
+    "category": "Reinforcement Learning",
+    "summary": "How to compute optimal action values for deterministic and stochastic transitions, then recover a policy from those values."
   },
   {
     "slug": "boltzmann-distribution",
     "title": "Boltzmann distribution",
     "date": "2026-10-20",
-    "summary": ""
+    "category": "Statistical Mechanics",
+    "summary": "The probability of a state at thermal equilibrium, expressed in terms of its energy, the temperature and the partition function."
   }
 ]

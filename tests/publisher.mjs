@@ -39,7 +39,9 @@ assert.equal((await call("/post",post,ticket)).status,200);
 assert.equal(stored.branch,"main");
 assert.equal(Buffer.from(stored.content,"base64").toString(),"---\ntitle: 中文\ndate: 2026-12-15\n---\n\nHello $x^2$");
 assert.equal((await call("/post",post,ticket)).status,409);
-assert.equal((await call("/post",{...post,sha:stored.sha},ticket)).status,200);
+assert.equal((await call("/post",{...post,category:"A\nB",sha:stored.sha},ticket)).status,400);
+assert.equal((await call("/post",{...post,category:"RL",summary:"Preview",sha:stored.sha},ticket)).status,200);
+assert.match(Buffer.from(stored.content,"base64").toString(),/\ncategory: RL\nsummary: Preview\n---\n/);
 console.log("PASS: owner, origin, ticket, paths, dates, UTF-8 commit, edit and conflict");
 
 const part = {source:"原文 ⟦0⟧",title:false,context:"Earlier text"};

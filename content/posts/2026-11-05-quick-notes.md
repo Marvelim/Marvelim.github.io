@@ -1,6 +1,8 @@
 ---
 title: What is Q^*(s, a)
 date: 2026-11-05
+category: Reinforcement Learning
+summary: How to compute optimal action values for deterministic and stochastic transitions, then recover a policy from those values.
 ---
 
 **Optimal action values.** $Q^*(s,a)$ is the maximum expected discounted return obtainable by taking action $a$ in state $s$ and following an optimal policy thereafter:

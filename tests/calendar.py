@@ -8,16 +8,28 @@ from playwright.sync_api import sync_playwright, expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from build_posts import build_index
+from sync_posts import only_added_metadata
 
 
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     posts_dir = root / "content/posts"
     posts_dir.mkdir(parents=True)
-    (posts_dir / "first.md").write_text("---\ntitle: First\ndate: 2024-02-29\n---\nHello")
+    (posts_dir / "first.md").write_text("---\ntitle: First\ndate: 2024-02-29\n---\n# First\n\n$$x$$\n\nHello **world**")
     (posts_dir / "draft.md").write_text("---\ndraft: true\n---\nDraft")
     build_index(root)
-    assert len(json.loads((root / "content/posts.json").read_text())) == 1
+    first, = json.loads((root / "content/posts.json").read_text())
+    assert first["summary"] == "Hello world" and first["category"] == "Uncategorized"
+    original = root / "original.md"
+    original.write_bytes((posts_dir / "first.md").read_bytes())
+    local = posts_dir / "first.md"
+    local.write_text(original.read_text().replace("\n---\n", "\ncategory: RL\nsummary: Preview\n---\n"))
+    assert only_added_metadata(local, original)
+    build_index(root)
+    first, = json.loads((root / "content/posts.json").read_text())
+    assert first["category"] == "RL" and first["summary"] == "Preview"
+    original.write_text(original.read_text() + " changed")
+    assert not only_added_metadata(local, original)
     (posts_dir / "invalid.md").write_text("---\ndate: 2026-02-29\n---\nInvalid")
     try:
         build_index(root)
@@ -53,11 +65,11 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Today", exact=True).click()
     expect(page.locator('[aria-current="date"]')).to_have_attribute("aria-pressed", "true")
 
-    # Fixture posts exist only in intercepted requests; public calendar stays empty.
+    # Exercise the combined filters without changing the public posts.
     fixtures = [
-        {"slug": "first", "date": "2026-10-20", "title": "First note"},
+        {"slug": "first", "date": "2026-10-20", "title": "First note", "category": "RL & AI", "summary": "Short preview"},
         {"slug": "second", "date": "2026-10-20", "title": "Second note"},
-        {"slug": "older", "date": "2026-09-02", "title": "Older note"},
+        {"slug": "older", "date": "2026-09-02", "title": "Older note", "category": "RL & AI"},
     ]
     page.route("**/content/posts.json", lambda route: route.fulfill(json=fixtures))
     def serve_post(route):
@@ -69,23 +81,56 @@ with sync_playwright() as p:
     page.goto("http://127.0.0.1:8765/#/notes/2026-10-01")
     page.reload()
     page.locator('[data-day="2026-10-20"]').click()
-    expect(page.locator(".journal-entry")).to_have_count(2)
+    expect(page.locator(".note-row")).to_have_count(2)
+    expect(page.locator(".entry-body")).to_have_count(0)
+    page.get_by_role("link", name="First note", exact=True).click()
+    expect(page.locator(".page-note h1")).to_have_text("First note")
     expect(page.locator(".entry-body").first).to_contain_text("Hello calendar.")
     expect(page.locator(".entry-body").first.locator("h1")).to_have_count(0)
     expect(page.locator(".katex").first).to_be_visible()
     expect(page.locator(".entry-body img").first).to_have_attribute(
         "src", "http://127.0.0.1:8765/content/posts/photo.png"
     )
-    page.get_by_role("link", name="First note", exact=True).click()
-    expect(page.locator(".page-note h1")).to_have_text("First note")
     page.get_by_role("link", name="Back to the calendar").click()
     expect(page.locator('[data-day="2026-10-20"]')).to_have_attribute("aria-pressed", "true")
     page.locator('[data-day="2026-10-21"]').click()
     expect(page.locator(".notes-empty")).to_contain_text("No notes on this day")
     page.get_by_role("link", name="Latest note").click()
-    expect(page.locator(".journal-entry")).to_have_count(2)
+    expect(page.locator(".note-row")).to_have_count(2)
     page.go_back()
     expect(page.locator('[data-day="2026-10-21"]')).to_have_attribute("aria-pressed", "true")
+    page.get_by_text("Clear all").click()
+    expect(page.locator(".note-row")).to_have_count(3)
+    page.locator('[data-category="RL & AI"]').click()
+    expect(page.locator(".note-row")).to_have_count(2)
+    search = page.get_by_role("searchbox")
+    search.fill("FIRST")
+    expect(page.locator(".note-row")).to_have_count(1)
+    page.locator('[data-day="2026-10-20"]').click()
+    page.reload()
+    expect(search).to_have_value("FIRST")
+    expect(page.locator('[data-category="RL & AI"]')).to_have_attribute("aria-pressed", "true")
+    page.get_by_role("link", name="First note", exact=True).click()
+    page.get_by_role("link", name="Back to the calendar").click()
+    expect(search).to_have_value("FIRST")
+    search.fill("older")
+    expect(page.locator(".notes-empty")).to_contain_text("No matching notes")
+    expect(page.locator(".calendar-day.has-notes")).to_have_count(0)
+    expect(page.get_by_role("link", name="Latest note")).to_have_attribute(
+        "href", "#/notes/2026-09-02?category=RL+%26+AI&q=older"
+    )
+    page.get_by_role("link", name="Remove date filter").click()
+    expect(page.locator(".note-row")).to_have_count(1)
+    expect(page.locator(".note-row")).to_contain_text("Older note")
+    page.get_by_role("link", name="Blog", exact=True).click()
+    expect(page.locator(".post-preview")).to_have_count(3)
+    expect(page.locator(".post-preview").first).to_contain_text("Short preview")
+    expect(page.locator(".entry-body, .calendar")).to_have_count(0)
+    page.get_by_role("link", name="First note", exact=True).click()
+    expect(page.locator(".entry-body")).to_contain_text("Hello calendar.")
+    page.get_by_role("link", name="Back to Blog").click()
+    page.locator(".post-preview .entry-category").first.click()
+    expect(page.locator(".note-row")).to_have_count(2)
     page.goto("http://127.0.0.1:8765/#/note/missing")
     expect(page.locator("h1")).to_have_text("Note not found")
     page.get_by_role("link", name="About", exact=True).click()
@@ -109,7 +154,17 @@ with sync_playwright() as p:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.set_viewport_size({"width": 390, "height": 844})
     page.screenshot(path="/tmp/notes-calendar-mobile.png", full_page=True)
+    page.get_by_text("Clear all").click()
+    expect(page.locator(".calendar")).to_be_hidden()
+    page.get_by_role("button", name="Categories", exact=True).click()
+    page.locator("[data-category]").nth(1).click()
+    expect(page.locator(".filtered-heading")).to_be_visible()
+    page.get_by_role("button", name="Calendar", exact=True).click()
+    expect(page.locator(".calendar")).to_be_visible()
+    page.get_by_role("link", name="Blog", exact=True).click()
+    expect(page.locator(".post-preview").first).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
     browser.close()
 print("PASS: index validation, empty calendar, month/year/leap-day navigation, keyboard focus,")
-print("multiple posts, full text, math, relative assets, permalinks, browser back, errors/retry, mobile.")
+print("category, title, date, Blog, full text, math, relative assets, permalinks, browser back, errors/retry, mobile.")
