@@ -106,6 +106,15 @@ It masks common math, code, links and embedded images and checks placeholders
 before saving. Review translations before posting. Do not enable this feature
 for private material that should not be sent to a third party.
 
+All notes use the same English translation rules for titles, paragraphs and
+retries. The Worker normalizes full-width parentheses and common Chinese
+punctuation in translated prose before the editor restores protected content.
+Plain paragraphs stream as usual. For paragraphs with protected spans, the
+Worker checks the complete response for missing, repeated or reordered symbols.
+If validation fails, it can make one additional metered call for text fragments
+and reassemble them around the original symbols. A failed check leaves the
+existing English untouched. These rules only affect new translation requests.
+
 Manual English edits remain locked until you choose **Retranslate**. If the
 source changes, review the text and click **Keep English** to accept the edit.
 **Publish** lets you choose English or the original. Only the chosen version

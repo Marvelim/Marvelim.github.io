@@ -58,7 +58,7 @@ assert.equal((await call("/unpublish",removal,ticket)).status,200);
 assert.equal(stored,undefined);
 console.log("PASS: owner-only unpublish with path and revision checks");
 
-const part = {source:"原文 ⟦0⟧",title:false,context:"Earlier text"};
+const part = {source:"原文",title:false,context:"Earlier text"};
 assert.equal((await call("/translate",part)).status,401);
 assert.equal((await call("/translate",part,ticket)).status,503);
 assert.equal((await (await call("/config",{})).json()).translation,false);
@@ -74,27 +74,38 @@ globalThis.fetch = async (url,options) => {
   assert.equal(data.model,"deepseek-flash");
   assert.equal(data.thinking.type,"disabled");
   assert.equal(data.stream,true);
+  assert.match(data.messages[0].content, /ALWAYS convert Chinese full-width parentheses/);
   assert.deepEqual(JSON.parse(data.messages[1].content),part);
   assert.ok(!options.body.includes("mock-only"));
-  return new Response(events,{headers:{"Content-Type":"text/event-stream"}});
+  return new Response(events.replace("Hello","Hello（world）， example。"),{headers:{"Content-Type":"text/event-stream"}});
 };
 const result = await call("/translate",{...part, model:"other",apiKey:"other"},ticket);
 assert.equal(result.status,200);
-assert.equal(await result.text(),events);
+assert.equal(await result.text(),events.replace("Hello","Hello(world), example."));
 globalThis.fetch = async () => new Response("private upstream error",{status:401});
 const badKey = await call("/translate",part,ticket);
 assert.equal(badKey.status,503);
 assert.ok(!(await badKey.text()).includes("private upstream"));
 console.log("PASS: signed translation, missing key, input limits, fixed model, stream and credential isolation");
 
-let reply, seen, finish = "stop";
+let reply, seen, finish = "stop", whole = "missing marker", calls = 0;
 globalThis.fetch = async (url, options) => {
   assert.equal(url,"https://api.deepseek.com/chat/completions");
   const data = JSON.parse(options.body);
   assert.equal(data.stream,false);
+  assert.match(data.messages[0].content, /ALWAYS convert Chinese full-width parentheses/);
+  calls++;
+  if (!data.response_format) {
+    assert.ok(!JSON.parse(data.messages[1].content).context.includes("⟦"));
+    const input = JSON.parse(data.messages[1].content);
+    assert.match(input.source,/SYM0X/);
+    assert.ok(!input.source.includes("⟦"));
+    return Response.json({choices:[{finish_reason:finish,message:{content:whole}}]});
+  }
   assert.equal(data.response_format.type,"json_object");
   seen = JSON.parse(data.messages[1].content);
-  assert.ok(!JSON.stringify(seen.pieces).includes("⟦"));
+  assert.ok(!JSON.stringify(seen).includes("⟦"));
+  assert.ok(!("source" in seen));
   return Response.json({choices:[{finish_reason:finish,message:{content:JSON.stringify(reply)}}]});
 };
 async function translated(input) {
@@ -104,15 +115,33 @@ async function translated(input) {
   assert.ok(sse.endsWith("data: [DONE]\n\n"));
   return JSON.parse(sse.split("\n")[0].slice(6)).choices[0].delta.content;
 }
+const mixed = {source:"从⟦0⟧到⟦1⟧，再到⟦2⟧。"};
+whole = "From SYM0X to SYM1X and then to SYM2X.";
+assert.equal(await translated(mixed), "From ⟦0⟧ to ⟦1⟧ and then to ⟦2⟧.");
+assert.equal(calls,1);
+whole = "Consider （SYM0X）， then SYM1X and SYM2X。";
+assert.equal(await translated(mixed),"Consider (⟦0⟧), then ⟦1⟧ and ⟦2⟧.");
+whole = "bad";
+reply = {t0:"See （",t1:"） and",t2:"then"};
+assert.equal(await translated(mixed),"See (⟦0⟧) and ⟦1⟧ then ⟦2⟧.");
+reply = {pieces:{t0:"From",t1:"to",t2:"and then to"}};
+for (whole of ["From SYM0X to SYM2X.", "SYM1X then SYM0X then SYM2X", "SYM0X SYM1X SYM1X",
+               "从SYM0X到SYM1X再到SYM2X", "From SYM0X to SYM1X then SYM2X <a>"]) {
+  calls = 0;
+  assert.equal(await translated(mixed), "From ⟦0⟧ to ⟦1⟧ and then to ⟦2⟧.");
+  assert.equal(calls,2);
+}
+whole = "missing marker";
+console.log("PASS: protected translation, missing, reordered and repeated markers, safe bounded fallback");
 reply = {t3:"take action",t1:"and record",t2:"in state",t0:"Estimate",t4:"thereafter."};
 assert.equal(await translated({source:"估计⟦0⟧并记录⟦1⟧在状态⟦2⟧选择动作⟦3⟧之后。",context:"先前⟦0⟧"}),
   "Estimate ⟦0⟧ and record ⟦1⟧ in state ⟦2⟧ take action ⟦3⟧ thereafter.");
-assert.equal(seen.context,"先前[symbol]");
+assert.equal(seen.context,undefined);
 const indices = Array.from({length:31},(_,i)=>i);
 const quote = word => "> **Proposition**  \n>\n> 1. " + indices.map(i=>word+" ⟦"+i+"⟧").join(" ");
 reply = Object.fromEntries(indices.reverse().map(i=>["t"+i,"state"]));
 assert.equal(await translated({source:quote("状态")}),quote("state"));
-const retry = {...part,segmented:true};
+const retry = {...part,source:"原文 ⟦0⟧",segmented:true};
 reply = {t0:"Original"};
 assert.equal(await translated(retry),"Original ⟦0⟧");
 for (reply of [{}, {t0:""}, {t0:"extra ⟦0⟧"}, {t0:"$fake$"}, {t0:"[bad](url)"}, {other:"wrong"}]) {
@@ -127,3 +156,14 @@ finish = "length";
 reply = {t0:"truncated"};
 assert.equal((await call("/translate",retry,ticket)).status,422);
 console.log("PASS: structured retries, fixed formula order, multiline quotes and incomplete responses");
+
+calls = 0;
+globalThis.fetch = async () => {
+  calls++;
+  return new Response("busy", {status:429});
+};
+assert.equal((await call("/translate",mixed,ticket)).status,429);
+assert.equal(calls,1);
+assert.equal(await translated({source:"⟦0⟧"}),"⟦0⟧");
+assert.equal(calls,1);
+console.log("PASS: no retry on rate limits, no requests for formulas alone");
