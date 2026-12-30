@@ -268,6 +268,12 @@ function renderNotes(el, posts, key, route) {
   const inCategory = entries.filter(entry => !category || entry.category === category)
     .sort((a, b) => b.date.localeCompare(a.date));
   const month = (date || inCategory[0]?.date || posts[0]?.date || today).slice(0, 7);
+  // Keep categories in the fragment so private names never enter HTTP requests.
+  const defaults = new URLSearchParams();
+  if (category) defaults.set("category", category);
+  if (local || (category && inCategory.some(entry => entry.private))) defaults.set("private", "1");
+  const writeURL = "write.html?date=" + (validDate(date) ? date : today) + "&new" +
+    (defaults.size ? "#" + defaults : "");
   const categories = new Map();
   for (const post of posts) {
     const topics = new Set([post.category, ...(post.sections || []).map(section => section.category)]);
@@ -289,7 +295,7 @@ function renderNotes(el, posts, key, route) {
         <a href="#/private" ${local ? 'aria-current="page"' : ""}>
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="8" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v2"/></svg>Private</a>
       </nav>
-      <a class="write-note" href="write.html?date=${validDate(date) ? date : today}&amp;new">+ Write</a>
+      <a class="write-note" href="${escapeHtml(writeURL)}">+ Write</a>
     </header>
     <div class="archive">
       ${signedIn ? '<div class="private-hint">Signed in as Marvelim · <button class="notes-button" id="sign-out">Sign out</button></div>' : ""}

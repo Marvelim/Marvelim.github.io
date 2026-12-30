@@ -56,6 +56,9 @@ function drafts(method, arg) {
     tx.onabort = () => reject(tx.error);
   });
 }
+function ownerDraft(n) {
+  return n?.privateRevision || n?.privateDraft;
+}
 function blank(date) {
   return { id: crypto.randomUUID(), title: "", date: validDate(date) ? date : dateKey(new Date()),
     category: "", summary: "", body: "", updated: 0 };
@@ -103,9 +106,10 @@ function display() {
   const words = note.body.replace(/data:image\/[^)]+/g, "").match(/[\p{Script=Han}]|(?:(?!\p{Script=Han})[\p{Letter}\p{Number}])+/gu);
   const count = words?.length || 0;
   byId("count").textContent = count + (count === 1 ? " word" : " words");
+  byId("post").hidden = !!note.privateDraft;
   byId("post").textContent = note.sha ? "Update public ↗" : "Publish publicly ↗";
   byId("private").textContent = note.sha ? "Make private…" : note.privateRevision ? "Update private" : "Publish privately";
-  byId("visibility").textContent = note.sha ? "Public" : note.privateRevision ? "Private edition" : "Local draft";
+  byId("visibility").textContent = note.sha ? "Public" : note.privateRevision ? "Private edition" : note.privateDraft ? "Private draft" : "Local draft";
   document.title = note.sha ? note.title + " — Notes" : "Private — Notes";
 }
 function persist() {
@@ -118,6 +122,9 @@ function persist() {
     if (pending !== saving) return;
     unsaved = false;
     byId("saved").textContent = "Saved locally";
+    if (location.search && new URLSearchParams(location.search).has("new")) {
+      history.replaceState(null, "", "write.html#draft=" + encodeURIComponent(note.id));
+    }
     localStorage.setItem("last-note", note.id);
   }).catch(() => {
     if (pending === saving) byId("saved").textContent = "Save failed — export a copy";
@@ -161,7 +168,7 @@ function switchMode(next) {
   });
   display();
 }
-function openNote(n) {
+function openNote(n, keepDefaults = false) {
   if (mode === "bilingual") bilingual.leave();
   note = n;
   saving = undefined;
@@ -172,7 +179,7 @@ function openNote(n) {
   byId("summary").value = n.summary || "";
   byId("back").href = n.sha ? "./#/notes/" + n.date : "./#/notes";
   byId("saved").textContent = n.updated ? "Saved locally" : n.sha || n.privateRevision ? "Published version" : "New draft";
-  history.replaceState(null, "", n.slug ? "write.html?draft=" + n.id + "&edit=" + n.slug :
+  if (!keepDefaults) history.replaceState(null, "", n.slug ? "write.html?draft=" + n.id + "&edit=" + n.slug :
     "write.html#" + (n.privateRevision ? "edition=" : "draft=") + encodeURIComponent(n.id));
   mode = "source";
   switchMode(n.parallel ? "bilingual" : editor ? "instant" : "source");
@@ -244,12 +251,12 @@ function bindEditor() {
   byId("new").onclick = () => flush().then(() => newDraft(blank(dateField.value))).catch(report);
   byId("drafts").onclick = async () => {
     await flush();
-    const all = (await drafts("getAll")).filter(n => !n.privateRevision || library.session());
+    const all = (await drafts("getAll")).filter(n => !ownerDraft(n) || library.session());
     panel("Drafts", all.length ? "Saved in this browser." : "No drafts in this browser yet.");
     for (const item of all.sort((a,b) => b.updated - a.updated)) {
       const button = action(item.title || "Untitled note", () => { notice(""); openNote(item); });
       const date = document.createElement("small");
-      date.textContent = item.date + (item.sha ? " · Public revision" : item.privateRevision ? " · Private revision" : " · Local draft");
+      date.textContent = item.date + (item.sha ? " · Public revision" : item.privateRevision ? " · Private revision" : item.privateDraft ? " · Private draft" : " · Local draft");
       button.append(date);
     }
   };
@@ -280,7 +287,7 @@ async function signIn(resume, destination = "") {
   }
   if (resume !== "library") {
     await flush();
-    if (note.title || note.body || note.parallel) await persist();
+    if (note.title || note.body || note.parallel || note.category || note.privateDraft) await persist();
   }
   library.forget();
   const { clientId } = await api("/config", {});
@@ -451,6 +458,7 @@ async function publish(selected) {
     await flush();
     const { title, date, body, category, summary, sha } = selected;
     const result = await api("/post", { slug, title, date, body, category, summary, sha });
+    delete note.privateDraft;
     note.sha = result.sha;
     note.slug = slug;
     byId("back").href = "./#/notes/" + date;
@@ -512,6 +520,7 @@ function bindTools() {
   byId("tools").onclick = () => {
     readInstant();
     panel("Note options", "Edits stay in this browser until you publish. Export a copy to keep a backup.");
+    if (note.privateDraft) action("Publish publicly ↗", () => review());
     action("Import Markdown…", () => byId("import").click());
     action("Export Markdown", download);
     action("Insert image…", () => byId("image").click());
@@ -520,7 +529,7 @@ function bindTools() {
       library.forget();
       byId("categories").replaceChildren();
       bilingual.pause();
-      if (note.privateRevision) location.replace("./#/notes");
+      if (ownerDraft(note)) location.replace("./#/notes");
       else notice("Signed out.");
     });
     else action("Sign in with GitHub", () => signIn(false));
@@ -597,13 +606,21 @@ async function start() {
     document.querySelector('[data-mode="instant"]').disabled = true;
     report(err);
   }
-  if (initial?.privateRevision && !library.session() && !login) {
+  if (ownerDraft(initial) && !library.session() && !login) {
+    if (draftId && !initial.privateRevision) return location.replace("./#/private");
     if (draftId || edition) return location.replace("./#/private-note/" + encodeURIComponent(initial.id));
     initial = null;
   }
   if (login && !initial && !login.resume) initial = { ...blank(date), id: login.id };
   if (callback) await authenticate(login, initial?.id);
-  openNote(initial || blank(date));
+  const fromArchive = !initial && !callback && !draftId && params.has("new");
+  if (fromArchive) {
+    initial = blank(date);
+    initial.category = (fragment.get("category") || "").replace(/[\r\n\0]/g, " ").slice(0, 100);
+    if (fragment.get("private") === "1") initial.privateDraft = true;
+  }
+  // Preserve the selection on reload until there is a saved draft to reopen.
+  openNote(initial || blank(date), fromArchive && !!(initial.category || initial.privateDraft));
   bindEditor();
   bindTools();
   byId("paper").inert = false;
@@ -613,6 +630,6 @@ async function start() {
   if (callback) finishLogin(login);
 }
 window.addEventListener("pageshow", event => {
-  if (event.persisted && note?.privateRevision) location.reload();
+  if (event.persisted && ownerDraft(note)) location.reload();
 });
 start().catch(report);
