@@ -209,8 +209,11 @@ function bindEditor() {
   // Suggestions are optional, including when writing offline.
   byId("category").addEventListener("focus", async () => {
     try {
-      const posts = await (await fetch("content/posts.json")).json();
-      const names = new Set(posts.map(post => post.category || post.course).filter(Boolean));
+      const [posts, personal] = await Promise.all([
+        fetch("content/posts.json").then(res => res.json()).catch(() => []),
+        library.read().catch(() => null)
+      ]);
+      const names = new Set(posts.concat(personal || []).map(post => post.category || post.course).filter(Boolean));
       for (const name of [...names].sort()) byId("categories").append(new Option(name, name));
     } catch { /* Free text still works without the public index. */ }
   }, { once: true });
@@ -260,7 +263,11 @@ async function api(path, data) {
   });
   const result = await response.json();
   if (response.status === 401) ticket = undefined;
-  if (!response.ok) throw Error(result.error || "Publishing failed. Your local draft is safe.");
+  if (!response.ok) {
+    const error = Error(result.error || "Publishing failed. Your local draft is safe.");
+    error.status = response.status;
+    throw error;
+  }
   return result;
 }
 function url64(bytes) {
@@ -354,7 +361,23 @@ function reviewPrivate() {
   if (ticket) action(note.sha ? "Publish privately and withdraw" : verb, publishPrivate, true);
   else action("Sign in with GitHub", () => signIn("private"), true);
 }
-async function publishPrivate() {
+async function reviewConflict(snapshot) {
+  const [latest] = await library.read(snapshot.id) || [];
+  if (!latest) throw Error("Reopen the private note in Notes and sign in to review the latest edition.");
+  notice("");
+  const label = category => category || "Uncategorized";
+  panel("Private versions differ",
+    "Online version " + latest.revision + " of “" + latest.title + "” is filed under “" + label(latest.category) +
+    "”. Your draft uses “" + label(snapshot.category) + "”. Replacing the private edition will overwrite its text and translations.");
+  if (!note.sha && latest.category !== snapshot.category) {
+    action("Update only the category", () => publishPrivate(latest, true), true);
+  }
+  action(note.sha ? "Replace private edition and withdraw public note" : "Replace private edition with this draft",
+    () => publishPrivate(latest));
+  action("Keep editing", () => {});
+}
+
+async function publishPrivate(latest, categoryOnly = false) {
   if (mode === "bilingual") bilingual.pause();
   const writer = document.querySelector(".writer");
   writer.inert = true;
@@ -363,8 +386,18 @@ async function publishPrivate() {
     const snapshot = privateSnapshot();
     await persist();
     notice("Publishing privately…");
-    const result = await api("/private/publish", snapshot);
-    note.privateRevision = result.revision;
+    // Retry only against the exact version the owner reviewed.
+    const payload = categoryOnly ? { ...latest, category: snapshot.category } : snapshot;
+    if (latest) payload.revision = latest.revision;
+    let result;
+    try {
+      result = await api("/private/publish", payload);
+    } catch (error) {
+      if (error.status !== 409) throw error;
+      return await reviewConflict(snapshot);
+    }
+    // A category-only change leaves the local text on its original revision.
+    if (!categoryOnly) note.privateRevision = result.revision;
     await persist();
     if (note.sha) {
       try {
@@ -393,7 +426,7 @@ async function editEdition(id) {
   const draft = await drafts("get", id);
   if (draft) {
     if (draft.privateRevision !== published.revision) {
-      notice("This local draft and the latest private edition differ. Export your edits before discarding this draft.");
+      notice("This draft differs from the private edition. Publishing privately will let you review the conflict before replacing it.");
     }
     return draft;
   }
@@ -485,6 +518,7 @@ function bindTools() {
     if (ticket || library.session()) action("Sign out of the editor", () => {
       ticket = undefined;
       library.forget();
+      byId("categories").replaceChildren();
       bilingual.pause();
       if (note.privateRevision) location.replace("./#/notes");
       else notice("Signed out.");

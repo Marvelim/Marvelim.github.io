@@ -40,7 +40,8 @@ def serve(route, allowed):
             return route.fulfill(headers=headers,json=result)
         assert req.headers["authorization"]=="Bearer demo"
         if url.path == "/private/publish":
-            assert data["revision"] == editions.get(data["id"],{"revision":0})["revision"]
+            if data["revision"] != editions.get(data["id"],{"revision":0})["revision"]:
+                return route.fulfill(status=409,headers=headers,json={"error":"A newer private version exists."})
             data["revision"] += 1
             editions[data["id"]] = data
             return route.fulfill(headers=headers,json={"revision":data["revision"]})
@@ -131,6 +132,38 @@ with sync_playwright() as pw:
     expect(second.locator(".entry-body")).to_contain_text("English sample")
     assert all("sample-id" not in url and secret not in url for url,_ in requests)
     assert len(editions)==1
+    # Another device saves while this browser has local bilingual edits.
+    online = editions["sample-id"]
+    online["revision"] += 1
+    second.locator(".edit-note").click()
+    expect(second.locator("#visibility")).to_have_text("Private edition")
+    second.locator("#category").click()
+    expect(second.locator('#categories option[value="Topic & math"]')).to_have_count(1)
+    second.locator("#category").fill("New topic")
+    second.locator("#private").click()
+    second.get_by_text("Sign in with GitHub",exact=True).click()
+    second.locator("#options").get_by_text("Update private edition",exact=True).click()
+    category_only = second.get_by_text("Update only the category",exact=True)
+    expect(category_only).to_be_visible()
+    assert online == editions["sample-id"]
+    # A further update must invalidate even the owner's reviewed version.
+    online["revision"] += 1
+    online["summary"] = "Changed since review"
+    category_only.click()
+    expect(second.locator("#options")).to_contain_text("Online version 3")
+    category_only.click()
+    expect(second.locator(".entry-category")).to_have_text("New topic")
+    assert editions["sample-id"] == {**online,"revision":4,"category":"New topic"}
+    second.locator(".edit-note").click()
+    expect(second.locator(".cell[lang=en] textarea").last).to_have_value("Unpublished changes")
+    second.locator("#private").click()
+    second.get_by_text("Sign in with GitHub",exact=True).click()
+    second.locator("#options").get_by_text("Update private edition",exact=True).click()
+    second.get_by_text("Replace private edition with this draft",exact=True).click()
+    second.get_by_role("button",name="English",exact=True).click()
+    expect(second.locator(".entry-body")).to_contain_text("Unpublished changes")
+    assert editions["sample-id"]["revision"] == 5
+    assert len(editions) == 1 and not removals
     owner.goto(origin + "/write.html?edit=test")
     expect(owner.locator("#visibility")).to_have_text("Public")
     owner.locator("#private").click()
