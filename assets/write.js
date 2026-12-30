@@ -96,14 +96,17 @@ function display() {
   fit(titleField);
   fit(byId("summary"));
   if (mode === "source") fit(source);
-  if (mode === "split" || mode === "preview") {
-    document.querySelector("#preview .entry-body").innerHTML = postBody(markdown(note), slugFor(note), note.title.trim());
+  if (mode === "split") splitPreview.render(note.body, note.slug, note.title.trim());
+  else if (mode === "preview") {
+    document.querySelector("#preview .entry-body").innerHTML = renderNoteBody(note.body, note.slug, note.title.trim());
   }
   const words = note.body.replace(/data:image\/[^)]+/g, "").match(/[\p{Script=Han}]|(?:(?!\p{Script=Han})[\p{Letter}\p{Number}])+/gu);
   const count = words?.length || 0;
   byId("count").textContent = count + (count === 1 ? " word" : " words");
-  byId("post").textContent = note.sha ? "Update ↗" : "Post ↗";
-  document.title = (note.title || "Write") + " — Notes";
+  byId("post").textContent = note.sha ? "Update ↗" : "Publish ↗";
+  byId("private").textContent = note.sha ? "Make private…" : "Save private";
+  byId("visibility").textContent = note.sha ? "Public" : "Private";
+  document.title = note.sha ? note.title + " — Notes" : "Private — Notes";
 }
 function persist() {
   note.updated = Date.now();
@@ -167,9 +170,10 @@ function openNote(n) {
   dateField.value = n.date;
   byId("category").value = n.category || "";
   byId("summary").value = n.summary || "";
-  byId("back").href = "./#/notes/" + n.date;
+  byId("back").href = n.sha ? "./#/notes/" + n.date : "./#/private";
   byId("saved").textContent = n.updated ? "Saved locally" : n.sha ? "Published version" : "New draft";
-  history.replaceState(null, "", "write.html?draft=" + n.id + (n.slug ? "&edit=" + n.slug : "&date=" + n.date));
+  history.replaceState(null, "", n.slug ? "write.html?draft=" + n.id + "&edit=" + n.slug :
+    "write.html#draft=" + encodeURIComponent(n.id));
   mode = "source";
   switchMode(n.parallel ? "bilingual" : editor ? "instant" : "source");
   window.scrollTo(0,0);
@@ -242,7 +246,7 @@ function bindEditor() {
     for (const item of all.sort((a,b) => b.updated - a.updated)) {
       const button = action(item.title || "Untitled note", () => { notice(""); openNote(item); });
       const date = document.createElement("small");
-      date.textContent = item.date + (item.sha ? " · Revision" : "");
+      date.textContent = item.date + (item.sha ? " · Local revision of a public note" : " · Private");
       button.append(date);
     }
   };
@@ -287,6 +291,7 @@ async function finishLogin(login) {
   const result = await api("/login", { code: params.get("code"), verifier: login.verifier });
   ticket = result.ticket;
   notice("Signed in as Marvelim. You can now post to Notes.");
+  if (login.resume === "unpublish") return reviewUnpublish();
   if (login.resume === "translate") {
     if (mode !== "bilingual") switchMode("bilingual");
     bilingual.activate();
@@ -310,11 +315,46 @@ function review(language) {
     notice("The note exceeds 1 MB. Reduce the image sizes before posting.");
     return;
   }
-  panel(note.sha ? "Update public note?" : "Post to Notes?",
+  panel(note.sha ? "Update public note?" : "Make this note public?",
     "“" + selected.title.trim() + "” · " + formatDate(note.date) +
     ". The text and images will be public on your blog and in GitHub history.");
   if (ticket) action(note.sha ? "Update on GitHub" : "Post to GitHub", () => publish(selected), true);
   else action("Sign in with GitHub", () => signIn(language || "original"), true);
+}
+function reviewUnpublish() {
+  if (!note.sha) return;
+  panel("Make this note private?", "Save this version in this browser and remove “" + note.title +
+    "” from the public site after deployment. Earlier versions can still be read in Git history, caches and saved copies.");
+  if (ticket) action("Save locally and unpublish", savePrivate, true);
+  else action("Sign in with GitHub", () => signIn("unpublish"), true);
+}
+async function savePrivate() {
+  if (mode === "bilingual") bilingual.pause();
+  const writer = document.querySelector(".writer");
+  writer.inert = true;
+  try {
+    await flush();
+    if (!note.title.trim() && !note.body.trim() && !note.parallel) {
+      notice("Add a title or some text before saving.");
+      return;
+    }
+    // A failed local write must never remove the public version.
+    await persist();
+    if (note.sha) {
+      notice("Removing the public version…");
+      const result = await api("/unpublish", { slug: note.slug, sha: note.sha });
+      delete note.sha;
+      delete note.slug;
+      await persist();
+      openNote(note);
+      notice("Saved privately. The public page will disappear after deployment. Earlier versions remain in Git history.",
+        result.commit, "View commit ↗");
+    } else {
+      location.assign("./#/private-note/" + encodeURIComponent(note.id));
+    }
+  } finally {
+    writer.inert = false;
+  }
 }
 async function publish(selected) {
   const slug = slugFor(selected);
@@ -380,6 +420,7 @@ async function insertImage(file) {
   }
 }
 function bindTools() {
+  byId("private").onclick = () => note.sha ? reviewUnpublish() : savePrivate().catch(report);
   byId("post").onclick = () => review();
   byId("tools").onclick = () => {
     readInstant();
@@ -439,14 +480,14 @@ async function start() {
   const login = callback && JSON.parse(sessionStorage.getItem("notes-login") || "null");
   if (callback) history.replaceState(null, "", "write.html");
   db = await openDatabase();
-  const draftId = login?.id || params.get("draft");
+  const draftId = login?.id || params.get("draft") || new URLSearchParams(location.hash.slice(1)).get("draft");
   const edit = params.get("edit");
   const date = params.get("date");
   let initial = draftId && await drafts("get", draftId);
   if (!initial && edit) {
     initial = (await drafts("getAll")).find(n => n.slug === edit) || await loadPost(edit);
   }
-  if (!initial && !draftId) {
+  if (!initial && !draftId && !params.has("new")) {
     const last = await drafts("get", localStorage.getItem("last-note") || "");
     if (last && (!date || (date === last.date && !last.slug))) initial = last;
   }
@@ -460,6 +501,8 @@ async function start() {
   bindTools();
   byId("paper").inert = false;
   byId("post").disabled = false;
+  byId("private").disabled = false;
+  if (draftId && !initial) notice("This draft isn’t saved in this browser. A blank note is open.");
   if (callback) {
     document.querySelector(".writer").inert = true;
     try { await finishLogin(login); } finally { document.querySelector(".writer").inert = false; }

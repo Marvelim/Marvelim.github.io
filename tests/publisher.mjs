@@ -16,9 +16,14 @@ globalThis.fetch = async (url, options) => {
   assert.equal(options.headers.Authorization, "Bearer mock-only");
   if (url === "https://api.github.com/user") return Response.json({ id: user });
   assert.equal(url, "https://api.github.com/repos/Marvelim/Marvelim.github.io/contents/content/posts/test.md");
-  assert.equal(options.method, "PUT");
   const content = JSON.parse(options.body);
   if (stored && content.sha !== stored.sha) return Response.json({}, {status:409});
+  if (options.method === "DELETE") {
+    assert.deepEqual(content, {message:"Unpublish note",branch:"main",sha:stored.sha});
+    stored = undefined;
+    return Response.json({commit:{html_url:"https://github.com/mock"}});
+  }
+  assert.equal(options.method, "PUT");
   stored = {...content, sha:"1".repeat(40)};
   return Response.json({content:stored, commit:{html_url:"https://github.com/mock"}});
 };
@@ -43,6 +48,15 @@ assert.equal((await call("/post",{...post,category:"A\nB",sha:stored.sha},ticket
 assert.equal((await call("/post",{...post,category:"RL",summary:"Preview",sha:stored.sha},ticket)).status,200);
 assert.match(Buffer.from(stored.content,"base64").toString(),/\ncategory: RL\nsummary: Preview\n---\n/);
 console.log("PASS: owner, origin, ticket, paths, dates, UTF-8 commit, edit and conflict");
+const removal = {slug:"test",sha:stored.sha};
+assert.equal((await call("/unpublish",removal)).status,401);
+assert.equal((await call("/unpublish",{...removal,slug:"../about"},ticket)).status,400);
+assert.equal((await call("/unpublish",{slug:"test"},ticket)).status,400);
+assert.equal((await call("/unpublish",{...removal,sha:"f".repeat(40)},ticket)).status,409);
+assert.ok(stored);
+assert.equal((await call("/unpublish",removal,ticket)).status,200);
+assert.equal(stored,undefined);
+console.log("PASS: owner-only unpublish with path and revision checks");
 
 const part = {source:"原文 ⟦0⟧",title:false,context:"Earlier text"};
 assert.equal((await call("/translate",part)).status,401);

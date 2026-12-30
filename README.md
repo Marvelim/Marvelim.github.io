@@ -48,7 +48,9 @@ Math uses standard LaTeX delimiters: `$ ... $` inline, `$$ ... $$` display.
 
 Open **Notes → + Write**, or **Edit** on a note’s own page. Instant mode renders
 Markdown and KaTeX in place. Source keeps the literal text. Split shows source
-and live output together. Preview uses the public note renderer. Instant mode
+and live output together. Click a sentence in the Split preview to jump to
+its Markdown and briefly highlight the line. Clicking math jumps to the start
+of the formula. Links and text selection still work. Preview uses the public note renderer. Instant mode
 may normalize Markdown when editing. Use Source for exact formatting.
 
 Choose an existing category or type a new one. The optional summary is
@@ -57,13 +59,33 @@ when available. For posts made up of equations or images, add a summary by hand.
 Deploy the publisher Worker with the updated editor so online edits save the
 category in the Markdown file.
 
-Drafts live in IndexedDB for this browser and origin. Cmd/Ctrl+S saves locally.
+### Public and private notes
+
+**Public** is the published feed. **Private** (`/#/private`) lists unpublished
+drafts stored in IndexedDB for this browser profile and site. New and existing
+unpublished drafts are private automatically. **Save private** opens the local
+reading view. Cmd/Ctrl+S saves without leaving the editor. Private links only
+work where the draft is stored. Anyone using the same profile can read them.
+Clearing site data removes them. Use **Export Markdown** for a local backup.
+Embed images for private reading. External image URLs are blocked there.
+
+Use **Publish** to review and confirm a public post. Edits to a public post
+stay in Drafts until **Update**. To withdraw a public post, choose **Edit →
+Make private**, sign in as the owner and confirm. This saves locally first and
+sends only the slug and revision to the publisher's `/unpublish` endpoint.
+The site updates after deployment. Previous versions can remain in Git history,
+cached pages, older indexes and other copies. Move any local source for a
+withdrawn post out of `content/posts/` before the next sync.
+
+Run `python3 tests/privacy.py` with Playwright and Chromium to test isolation
+and withdrawal using simulated requests. Deploy the matching Worker first.
+
 The options menu imports and exports Markdown, inserts images and signs out.
 Images are embedded in the Markdown (700 KB each, 1 MB per complete post).
 In Instant mode they are appended. In Source or Split they go at the cursor.
 Do not keep the only copy of important writing in browser storage.
 
-**Post** or **Update** opens a review dialog. Sign in with the blog owner's
+**Publish** or **Update** opens a review dialog. Sign in with the blog owner's
 GitHub account, then confirm. A GitHub App with Contents write access to just
 this repository commits to main. The Worker restricts writes to public posts.
 A stale revision is rejected. Export your draft before discarding it to reload
@@ -86,7 +108,7 @@ for private material that should not be sent to a third party.
 
 Manual English edits remain locked until you choose **Retranslate**. If the
 source changes, review the text and click **Keep English** to accept the edit.
-**Post** lets you choose English or the original. Only the chosen version
+**Publish** lets you choose English or the original. Only the chosen version
 is published. The paired draft stays in IndexedDB in this browser.
 
 The Worker needs a DEEPSEEK_API_KEY secret. On macOS open

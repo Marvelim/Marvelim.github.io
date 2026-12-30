@@ -37,9 +37,9 @@ async function unseal(env, auth) {
   if (expires > Date.now()) return token;
 }
 
-function github(token, path, body) {
+function github(token, path, body, method = body ? "PUT" : "GET") {
   return fetch("https://api.github.com/" + path, {
-    method: body ? "PUT" : "GET",
+    method,
     headers: {
       "User-Agent": "Marvelim-Notes", "Authorization": "Bearer " + token,
       "Accept": "application/vnd.github+json", "Content-Type": "application/json"
@@ -66,14 +66,26 @@ async function login(env, { code, verifier }) {
   return reply({ ticket: await seal(env, token) });
 }
 
+const validSlug = slug => typeof slug === "string" && /^[a-zA-Z0-9_-]{1,160}$/.test(slug);
+const validRevision = sha => typeof sha === "string" && /^[a-f0-9]{40}$/.test(sha);
+
+async function unpublish(token, { slug, sha }) {
+  if (!validSlug(slug) || !validRevision(sha)) return error("Invalid public note or revision.", 400);
+  const result = await github(token, "repos/" + repo + "/contents/content/posts/" + slug + ".md",
+    { message: "Unpublish note", branch: "main", sha }, "DELETE");
+  if (result.status === 401) return error("Sign in again to unpublish.", 401);
+  if (!result.ok) return error("Could not unpublish. Check the current public version before retrying.", result.status);
+  return reply({ commit: (await result.json()).commit.html_url });
+}
+
 async function publish(token, { slug, title, date, category = "", summary, body, sha }) {
-  if (typeof slug !== "string" || !/^[a-zA-Z0-9_-]{1,160}$/.test(slug) ||
+  if (!validSlug(slug) ||
       typeof title !== "string" || !title.trim() || title.length > 200 ||
       typeof category !== "string" || category.length > 100 || /[\r\n\0]/.test(category) ||
       typeof summary !== "string" || summary.length > 1000 || /[\r\n\0]/.test(title + summary) ||
       typeof date !== "string" || !/^[1-9]\d{3}-\d\d-\d\d$/.test(date) ||
       !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date ||
-      typeof body !== "string" || !body.trim() || (sha !== undefined && !/^[a-f0-9]{40}$/.test(sha))) {
+      typeof body !== "string" || !body.trim() || (sha !== undefined && !validRevision(sha))) {
     return error("Check the note title, date, category, summary and text.", 400);
   }
   const md = "---\ntitle: " + title.trim() + "\ndate: " + date +
@@ -218,10 +230,11 @@ export default {
     try {
       if (path === "/config") return reply({ clientId: env.CLIENT_ID, translation: Boolean(env.DEEPSEEK_API_KEY) });
       if (path === "/login") return await login(env, await request.json());
-      if (path !== "/post" && path !== "/translate") return error("Not found.", 404);
+      if (!["/post", "/translate", "/unpublish"].includes(path)) return error("Not found.", 404);
       const token = await unseal(env, request.headers.get("Authorization")).catch(() => null);
       if (!token) return error("Sign in again to continue.", 401);
       if (path === "/translate") return await translate(env, request);
+      if (path === "/unpublish") return await unpublish(token, await request.json());
       return await publish(token, await request.json());
     } catch {
       if (path === "/translate") return error("Translation failed. Your draft is safe.", 502);
