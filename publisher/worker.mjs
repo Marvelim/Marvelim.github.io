@@ -34,7 +34,7 @@ async function unseal(env, auth) {
   const [iv, ciphertext] = auth.slice(7).split(".");
   const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unpack(iv) }, await sessionKey(env), unpack(ciphertext));
   const { token, expires } = JSON.parse(new TextDecoder().decode(clear));
-  if (expires > Date.now()) return token;
+  if (expires > Date.now()) return { token };
 }
 
 function github(token, path, body, method = body ? "PUT" : "GET") {
@@ -62,8 +62,9 @@ async function login(env, { code, verifier }) {
   const token = (await response.json()).access_token;
   if (!response.ok || !token) return error("GitHub sign-in expired. Please sign in again.", 401);
   const user = await github(token, "user");
-  if (!user.ok || (await user.json()).id !== owner) return error("Only the blog owner can post.", 403);
-  return reply({ ticket: await seal(env, token) });
+  if (!user.ok || (await user.json()).id !== owner) return error("Only the blog owner can sign in.", 403);
+  // A separate read-only session contains no GitHub access token.
+  return reply({ ticket: await seal(env, token), reader: await seal(env, null) });
 }
 
 const validSlug = slug => typeof slug === "string" && /^[a-zA-Z0-9_-]{1,160}$/.test(slug);
@@ -309,6 +310,58 @@ async function requestTranslation(env, signal, input, plan) {
   return new Response(body, { headers: { ...headers, "Content-Type": "text/event-stream; charset=utf-8" } });
 }
 
+// Only the authenticated Worker can reach this object through its binding.
+// No private files or index entries are written to the public repository.
+const validId = id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(id);
+function privateRecord(data) {
+  const { id, revision, title, englishTitle, category, summary, date, rows } = data;
+  const line = (s, max) => typeof s === "string" && s.length <= max && !/[\r\n\0]/.test(s);
+  if (!validId(id) || !Number.isSafeInteger(revision) || revision < 0 ||
+      !line(title, 200) || !title.trim() || !line(category, 100) || !line(summary, 1000) ||
+      !line(date, 10) || !/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0,10) !== date || !Array.isArray(rows) || !rows.length ||
+      (englishTitle !== null && (!line(englishTitle, 200) || !englishTitle.trim()))) return;
+  const bilingual = englishTitle !== null;
+  if (!rows.every(r => typeof r?.zh === "string" && (!bilingual ||
+      (typeof r.en === "string" && (!r.zh.trim() || r.en.trim())))) || !rows.some(r => r.zh.trim())) return;
+  return { id, revision: revision + 1, title, englishTitle, category, summary, date,
+    rows: rows.map(r => bilingual ? { zh: r.zh, en: r.en, manual: !!r.manual } : { zh: r.zh }) };
+}
+
+export class PrivateNotes {
+  constructor(ctx) {
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, metadata TEXT NOT NULL, body TEXT NOT NULL)");
+  }
+  async fetch(request) {
+    const route = new URL(request.url).pathname;
+    if (route === "/private/list") {
+      const rows = this.sql.exec("SELECT metadata FROM notes").toArray();
+      return reply(rows.map(row => JSON.parse(row.metadata)));
+    }
+    const data = await request.json();
+    if (!validId(data?.id)) return error("Invalid private note address.", 400);
+    if (route === "/private/read") {
+      const [row] = this.sql.exec("SELECT metadata,body FROM notes WHERE id=?", data.id).toArray();
+      if (!row) return error("Private note not found.", 404);
+      return reply({ ...JSON.parse(row.metadata), rows: JSON.parse(row.body) });
+    }
+    if (route !== "/private/publish") return error("Not found.", 404);
+    const record = privateRecord(data);
+    if (!record) return error("Check the title, date, text and all translations.", 400);
+    const { rows, ...metadata } = record;
+    const head = JSON.stringify(metadata), body = JSON.stringify(rows);
+    if (utf8.encode(head + body).length > 1800000) return error("Reduce embedded images before publishing privately.", 413);
+    // A single conditional statement protects newer editions on another device.
+    const result = data.revision === 0
+      ? this.sql.exec("INSERT OR IGNORE INTO notes VALUES (?, ?, ?, ?)", data.id, record.revision, head, body)
+      : this.sql.exec("UPDATE notes SET revision=?, metadata=?, body=? WHERE id=? AND revision=?",
+        record.revision, head, body, data.id, data.revision);
+    if (!result.rowsWritten) return error("A newer private version exists. Your local draft is safe. Open Notes to review it.", 409);
+    return reply({ revision: record.revision });
+  }
+}
+
 export default {
   async fetch(request, env) {
     if (request.headers.get("Origin") !== site) return error("Unknown origin.", 403);
@@ -319,13 +372,25 @@ export default {
     try {
       if (path === "/config") return reply({ clientId: env.CLIENT_ID, translation: Boolean(env.DEEPSEEK_API_KEY) });
       if (path === "/login") return await login(env, await request.json());
-      if (!["/post", "/translate", "/unpublish"].includes(path)) return error("Not found.", 404);
-      const token = await unseal(env, request.headers.get("Authorization")).catch(() => null);
-      if (!token) return error("Sign in again to continue.", 401);
+      const reading = path === "/private/read" || path === "/private/list";
+      const writing = path === "/private/publish";
+      if (!reading && !writing && !["/post", "/translate", "/unpublish"].includes(path)) return error("Not found.", 404);
+      const session = await unseal(env, request.headers.get("Authorization")).catch(() => null);
+      if (!session || (!reading && !session.token)) return error("Sign in again to continue.", 401);
+      if (reading || writing) {
+        if (Number(request.headers.get("Content-Length")) > 2000000) return error("Private note too large.", 413);
+        const storage = env.PRIVATE_NOTES;
+        const object = storage.get(storage.idFromName("owner"));
+        return await object.fetch("https://notes.internal" + path, {
+          method: "POST", body: reading && path === "/private/list" ? "{}" : await request.text()
+        });
+      }
+      const token = session.token;
       if (path === "/translate") return await translate(env, request);
       if (path === "/unpublish") return await unpublish(token, await request.json());
       return await publish(token, await request.json());
     } catch {
+      if (path.startsWith("/private/")) return error("Private storage unavailable. Please retry.", 503);
       if (path === "/translate") return error("Translation failed. Your draft is safe.", 502);
       return error("Could not complete the request. Check GitHub before retrying.", 502);
     }

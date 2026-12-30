@@ -49,32 +49,44 @@ async function renderPage(event) {
     route = key ? "note" : "notes";
     history.replaceState(null, "", key ? "#/note/" + encodeURIComponent(key) : "#/notes");
   }
-  const local = route === "private" || route === "private-note";
-  if (local || route === "notes" || route === "note") {
+  const privateView = route === "private" || route === "private-note";
+  if (privateView || route === "notes" || route === "public" || route === "note") {
     const reading = route === "note" || route === "private-note";
     const wasNotes = el.classList.contains("page-notes");
     setActiveNav("notes");
     el.className = reading ? "content page-note" : "content page-notes";
     document.title = "Notes — Mingyu Li";
-    if (el.dataset.local !== String(local)) el.replaceChildren();
-    el.dataset.local = local;
+    if (el.dataset.route !== route) el.replaceChildren();
+    el.dataset.route = route;
     try {
-      const posts = local ? await loadPrivateNotes(reading ? key : undefined) : await loadPosts();
+      const [publicPosts, personal] = await Promise.all([
+        privateView ? [] : loadPosts(),
+        privateView || route === "notes" ? library.read(reading ? key : undefined) : null
+      ]);
       if (version !== renderVersion) return;
+      if (privateView && !personal) {
+        const dest = reading && key ? encodeURIComponent(key) : "";
+        el.innerHTML = `<div class="back"><a href="#/notes">← Notes</a></div>
+          <h1>Private notes</h1><p>Sign in with the owner’s GitHub account to read private notes.</p>
+          <a href="write.html#signin=${dest}">Sign in with GitHub ↗</a>`;
+        return;
+      }
+      const posts = publicPosts.concat((personal || []).map(p => ({
+        ...p, slug:p.id, private:true, category:p.category || "Uncategorized"
+      }))).sort((a,b) => b.date.localeCompare(a.date));
       if (reading) {
-        // Keep the canonical note URL while remembering the originating filters.
         if (wasNotes && event?.oldURL && !history.state?.archive) {
           history.replaceState({ archive: new URL(event.oldURL).hash }, "");
         }
-        renderPost(el, posts, key, version, local);
+        renderPost(el, posts, key, version, privateView);
       } else {
-        renderNotes(el, posts, key, local);
+        renderNotes(el, posts, key, route);
       }
       if (!wasNotes || reading) window.scrollTo(0, 0);
     } catch {
       if (version !== renderVersion) return;
-      el.innerHTML = `<h1>Notes</h1><p>${local ? "Couldn’t open this browser’s storage." : "Couldn’t load the posts."}</p>
-        <button class="notes-button" id="retry-notes">Try again</button> · <a href="${local ? "#/notes" : "#/private"}">${local ? "Public" : "Private"}</a>`;
+      el.innerHTML = `<h1>Notes</h1><p>Couldn’t load the notes.</p>
+        <button class="notes-button" id="retry-notes">Try again</button> · <a href="#/public">Public</a> · <a href="#/private">Private</a>`;
       el.querySelector("#retry-notes").onclick = renderPage;
     }
     return;
@@ -115,29 +127,6 @@ async function loadPosts() {
   return postsRequest;
 }
 
-// Open the writer's existing version without forcing an upgrade in a live editor.
-// Never mix these records into the public index or fetch Markdown for a local ID.
-function loadPrivateNotes(id) {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open("notes-writer");
-    request.onupgradeneeded = () => request.result.createObjectStore("drafts", { keyPath: "id" });
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      const db = request.result;
-      const store = db.transaction("drafts").objectStore("drafts");
-      const read = store.getAll(id);
-      db.close();
-      read.onerror = () => reject(read.error);
-      read.onsuccess = () => resolve(read.result.filter(n => !n.sha && !n.slug).map(n => ({
-        slug: n.id, title: n.title?.trim() || "Untitled note",
-        date: validDate(n.date) ? n.date : dateKey(new Date(n.updated || Date.now())),
-        category: n.category?.trim() || "Uncategorized", summary: n.summary,
-        body: id ? n.body : undefined, updated: n.updated
-      })).sort((a, b) => b.date.localeCompare(a.date) || b.updated - a.updated));
-    };
-  });
-}
-
 // Render simple powers in lecture titles without treating titles as Markdown.
 function titleMarkup(title) {
   return escapeHtml(title).replace(/\^(\d+|\*)/g, "<sup>$1</sup>");
@@ -151,12 +140,12 @@ function renderPost(el, posts, slug, version, local) {
   const post = posts.find(item => item.slug === slug || item.sections?.some(section => section.slug === slug));
   const archive = local ? "#/private" : "#/notes";
   const back = history.state?.archive || archive;
-  const label = local ? "Private" : back.startsWith("#/notes/") ? "the calendar" : "Notes";
-  const edit = local ? "write.html#draft=" + encodeURIComponent(slug) : "write.html?edit=" + post?.slug;
+  const label = back.startsWith("#/private") ? "Private" : back.startsWith("#/notes/") ? "the calendar" : "Notes";
+  const edit = local ? "write.html#edition=" + encodeURIComponent(slug) : "write.html?edit=" + post?.slug;
   el.innerHTML = `<div class="back"><a href="${escapeHtml(back)}">← Back to ${label}</a>
     ${post ? `<a class="edit-note" href="${edit}">Edit</a>` : ""}</div>`;
   if (!post) {
-    el.insertAdjacentHTML("beforeend", local ? "<h1>Private note</h1><p>This note isn’t saved in this browser.</p>" :
+    el.insertAdjacentHTML("beforeend", local ? "<h1>Private note</h1><p>This private edition is unavailable.</p>" :
       "<h1>Note not found</h1><p>This note is no longer available.</p>");
     return;
   }
@@ -167,14 +156,35 @@ function renderPost(el, posts, slug, version, local) {
       <div class="entry-meta">
         <a class="entry-date" href="${archive}/${post.date}"><time datetime="${post.date}">${formatDate(post.date)}</time></a>
         ${categoryLink(post.category, archive)}
-        ${local ? "<span>Private · This browser only</span>" : ""}
+        ${local ? "<span>Private · Only you</span>" : ""}
       </div>
     </header>
     <div class="entry-body"><p class="notes-muted" role="status">Loading note…</p></div>
   </article>`);
   const target = el.querySelector(".entry-body");
   if (local) {
-    target.innerHTML = renderNoteBody(post.body, null, post.title);
+    const article = el.querySelector(".journal-entry");
+    const header = article.querySelector("h1");
+    function show(lang) {
+      article.lang = lang === "en" ? "en" : "zh-CN";
+      const title = lang === "en" ? post.englishTitle : post.title;
+      header.innerHTML = titleMarkup(title);
+      target.innerHTML = renderNoteBody(post.rows.map(row => row[lang]).join("\n\n"), null, title);
+      article.querySelectorAll("[data-language]").forEach(button => {
+        button.setAttribute("aria-pressed", button.dataset.language === lang);
+      });
+    }
+    if (post.englishTitle) {
+      article.querySelector(".entry-meta").insertAdjacentHTML("beforeend",
+        `<div class="note-language" role="group" aria-label="Reading language">
+          <button data-language="zh" lang="zh-CN">中文</button>
+          <button data-language="en" lang="en">English</button>
+        </div>`);
+      article.querySelectorAll("[data-language]").forEach(button => {
+        button.onclick = () => show(button.dataset.language);
+      });
+    }
+    show("zh");
     return;
   }
   async function read() {
@@ -199,11 +209,13 @@ function renderPost(el, posts, slug, version, local) {
   read();
 }
 
-function previewMarkup(post, local) {
+function previewMarkup(post) {
+  const local = post.private === true;
   return `<article class="post-preview">
     <div class="entry-meta">
       <time datetime="${post.date}">${formatDate(post.date)}</time>
       ${categoryLink(post.category, local ? "#/private" : "#/notes")}
+      ${local ? '<span class="private-label">Private</span>' : ""}
     </div>
     <h2><a href="${local ? "#/private-note/" : "#/note/"}${encodeURIComponent(post.slug)}">${titleMarkup(post.parent?.title || post.title)}</a></h2>
     ${post.parent ? `<p>${titleMarkup(post.title)}</p>` : post.summary ? `<p>${escapeHtml(post.summary)}</p>` : ""}
@@ -241,8 +253,10 @@ function calendarMarkup(monthKey, selected, today) {
   </section>`;
 }
 
-function renderNotes(el, posts, key, local) {
-  const archive = local ? "#/private" : "#/notes";
+function renderNotes(el, posts, key, route) {
+  const archive = "#/" + route;
+  const local = route === "private";
+  const signedIn = !!library.session();
   const today = dateKey(new Date());
   const date = validDate(key) || validDate(`${key}-01`) ? key : "";
   const params = new URLSearchParams(location.hash.split("?")[1]);
@@ -270,14 +284,15 @@ function renderNotes(el, posts, key, local) {
   el.innerHTML = `<header class="notes-header">
       <h1>Notes<span class="notes-title-dot" aria-hidden="true">.</span></h1>
       <nav class="note-visibility" aria-label="Note visibility">
-        <a href="#/notes" ${local ? "" : 'aria-current="page"'}>Public</a>
+        ${signedIn ? `<a href="#/notes" ${route === "notes" ? 'aria-current="page"' : ""}>All</a>` : ""}
+        <a href="${signedIn ? "#/public" : "#/notes"}" ${!local && (!signedIn || route === "public") ? 'aria-current="page"' : ""}>Public</a>
         <a href="#/private" ${local ? 'aria-current="page"' : ""}>
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="8" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v2"/></svg>Private</a>
       </nav>
       <a class="write-note" href="write.html?date=${validDate(date) ? date : today}&amp;new">+ Write</a>
     </header>
     <div class="archive">
-      ${local ? '<div class="private-hint">Saved only in this browser. Export a copy before clearing site data.</div>' : ""}
+      ${signedIn ? '<div class="private-hint">Signed in as Marvelim · <button class="notes-button" id="sign-out">Sign out</button></div>' : ""}
       <div class="note-filters" role="search" aria-label="Filter notes">
         <div class="filter-controls">
           <div class="note-search">
@@ -302,6 +317,12 @@ function renderNotes(el, posts, key, local) {
       <section class="note-results" aria-label="Notes" aria-live="polite"></section>
     </div>`;
 
+  if (signedIn) el.querySelector("#sign-out").onclick = () => {
+    library.forget();
+    history.replaceState(null, "", "#/notes");
+    el.replaceChildren();
+    renderPage();
+  };
   const search = el.querySelector('input[type="search"]');
   const results = el.querySelector(".note-results");
   function archiveURL(nextDate, nextCategory) {
@@ -313,7 +334,7 @@ function renderNotes(el, posts, key, local) {
   function updateResults() {
     const normalize = text => text.normalize("NFKC").toLowerCase().replace(/\^(?=[\d*])/g, "");
     const query = normalize(search.value.trim());
-    const found = inCategory.filter(post => normalize(post.title).includes(query));
+    const found = inCategory.filter(post => normalize(post.title).includes(query) || normalize(post.englishTitle || "").includes(query));
     const matches = new Map();
     const byDate = new Map();
     for (const post of found) {
@@ -342,9 +363,9 @@ function renderNotes(el, posts, key, local) {
         ${escapeHtml([category, matches.size + (matches.size === 1 ? " note" : " notes")].filter(Boolean).join(" · "))}</span>
         <a href="${archive}">Clear all</a></div>`;
     }
-    html += Array.from(matches.values(), post => previewMarkup(post, local)).join("");
+    html += Array.from(matches.values(), previewMarkup).join("");
     if (!matches.size) {
-      const message = !posts.length ? (local ? "No private notes in this browser yet." : "The first note will appear here.") :
+      const message = !posts.length ? (local ? "No privately published notes yet." : "The first note will appear here.") :
         validDate(date) && !category && !query ? "No notes on this day." : "No matching notes.";
       html += `<div class="notes-empty"><p>${message}</p></div>`;
     }
@@ -398,8 +419,18 @@ function renderNotes(el, posts, key, local) {
 }
 
 window.addEventListener("pageshow", event => {
-  if (event.persisted && location.hash.startsWith("#/private")) renderPage();
+  if (event.persisted) renderPage();
 });
+window.addEventListener("pagehide", () => {
+  if (library.session() || location.hash.startsWith("#/private")) document.getElementById("content").replaceChildren();
+});
+const readerSession = library.session();
+if (readerSession) setTimeout(() => {
+  if (!library.session()) {
+    document.getElementById("content").replaceChildren();
+    renderPage();
+  }
+}, readerSession.until - Date.now() + 10);
 window.addEventListener("hashchange", renderPage);
 window.addEventListener("DOMContentLoaded", () => {
   configureMarked();

@@ -61,31 +61,36 @@ category in the Markdown file.
 
 ### Public and private notes
 
-**Public** is the published feed. **Private** (`/#/private`) lists unpublished
-drafts stored in IndexedDB for this browser profile and site. New and existing
-unpublished drafts are private automatically. **Save private** opens the local
-reading view. Cmd/Ctrl+S saves without leaving the editor. Private links only
-work where the draft is stored. Anyone using the same profile can read them.
-Clearing site data removes them. Use **Export Markdown** for a local backup.
-Embed images for private reading. External image URLs are blocked there.
+The editor automatically saves local drafts in IndexedDB. Cmd/Ctrl+S saves
+without publishing. Use **Drafts** to reopen one. Clearing site data removes
+local edits. Use **Export Markdown** for backups.
 
-Use **Publish** to review and confirm a public post. Edits to a public post
-stay in Drafts until **Update**. To withdraw a public post, choose **Edit →
-Make private**, sign in as the owner and confirm. This saves locally first and
-sends only the slug and revision to the publisher's `/unpublish` endpoint.
-The site updates after deployment. Previous versions can remain in Git history,
-cached pages, older indexes and other copies. Move any local source for a
-withdrawn post out of `content/posts/` before the next sync.
+**Publish privately** creates an owner-only edition in the Cloudflare Worker’s
+SQLite-backed Durable Object. A complete bilingual draft includes both titles
+and all aligned paragraphs. Switch between **中文** and **English** in the
+reader. Changes to the draft stay local until **Update private**. A stale
+update is rejected. A private edition never goes through the public post API.
 
-Run `python3 tests/privacy.py` with Playwright and Chromium to test isolation
-and withdrawal using simulated requests. Deploy the matching Worker first.
+On another device, open **Notes → Private → Sign in with GitHub**.
+The Worker checks the owner’s numeric GitHub ID. Signed-in owners see private
+and public editions together in Notes and can use the Public or Private filter.
+The tab keeps a read-only pass for up to an hour. Sign out before leaving a
+shared computer. Local drafts are still stored in that browser profile.
+Deploy the matching Worker with the PRIVATE_NOTES binding and migration before
+deploying the site. Run `node tests/publisher.mjs` and `python3 tests/privacy.py`
+for the SQLite, authorization and browser tests.
+
+**Make private** stores the new edition before requesting withdrawal of an
+existing public post. The public site updates after deployment. Previous
+versions can remain in Git history, caches and copies. Move the withdrawn
+local source out of `content/posts/` before syncing to prevent republication.
 
 The options menu imports and exports Markdown, inserts images and signs out.
 Images are embedded in the Markdown (700 KB each, 1 MB per complete post).
 In Instant mode they are appended. In Source or Split they go at the cursor.
 Do not keep the only copy of important writing in browser storage.
 
-**Publish** or **Update** opens a review dialog. Sign in with the blog owner's
+**Publish publicly** or **Update public** opens a review dialog. Sign in with the blog owner's
 GitHub account, then confirm. A GitHub App with Contents write access to just
 this repository commits to main. The Worker restricts writes to public posts.
 A stale revision is rejected. Export your draft before discarding it to reload
@@ -117,7 +122,7 @@ existing English untouched. These rules only affect new translation requests.
 
 Manual English edits remain locked until you choose **Retranslate**. If the
 source changes, review the text and click **Keep English** to accept the edit.
-**Publish** lets you choose English or the original. Only the chosen version
+**Publish publicly** lets you choose English or the original. Only the chosen version
 is published. The paired draft stays in IndexedDB in this browser.
 
 The Worker needs a DEEPSEEK_API_KEY secret. On macOS open

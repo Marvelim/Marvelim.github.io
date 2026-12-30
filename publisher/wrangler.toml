@@ -3,3 +3,11 @@ main = "worker.mjs"
 compatibility_date = "2026-11-01"
 workers_dev = true
 preview_urls = false
+
+[[durable_objects.bindings]]
+name = "PRIVATE_NOTES"
+class_name = "PrivateNotes"
+
+[[migrations]]
+tag = "private-notes-v1"
+new_sqlite_classes = ["PrivateNotes"]

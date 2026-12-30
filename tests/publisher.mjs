@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import worker from "../publisher/worker.mjs";
+import worker, { PrivateNotes } from "../publisher/worker.mjs";
 
 const env = { SESSION_KEY: btoa("k".repeat(32)), CLIENT_ID: "demo", CLIENT_SECRET: "test" };
 const origin = "https://marvelim.github.io";
@@ -31,7 +31,7 @@ const login = {code:"testcode", verifier:"a".repeat(43)};
 const post = {slug:"test",title:"中文",date:"2026-12-15",summary:"",body:"Hello $x^2$"};
 assert.equal((await call("/login",login)).status,403);
 user = 152409116;
-const {ticket} = await (await call("/login",login)).json();
+const {ticket,reader} = await (await call("/login",login)).json();
 assert.ok(ticket && !ticket.includes("mock-only"));
 assert.equal((await call("/post",post)).status,401);
 assert.equal((await call("/post",post,"x"+ticket)).status,401);
@@ -57,6 +57,45 @@ assert.ok(stored);
 assert.equal((await call("/unpublish",removal,ticket)).status,200);
 assert.equal(stored,undefined);
 console.log("PASS: owner-only unpublish with path and revision checks");
+
+// Exercise the real storage class with an isolated SQLite database.
+const { DatabaseSync } = await import("node:sqlite");
+const sqlite = new DatabaseSync(":memory:");
+const sql = { exec(query, ...args) {
+  const stmt = sqlite.prepare(query);
+  if (query.startsWith("SELECT")) return { toArray: () => stmt.all(...args) };
+  return { rowsWritten: stmt.run(...args).changes };
+} };
+const library = new PrivateNotes({storage:{sql}});
+env.PRIVATE_NOTES = {
+  idFromName: key => key, get: () => ({fetch: (url, opts) => library.fetch(new Request(url,opts))})
+};
+const record = {id:"note-1", revision:0, title:"中文标题", englishTitle:"Title", category:"", summary:"",
+  date:"2026-11-12", rows:[{zh:"一段 $x$",en:"One $x$",manual:true}]};
+assert.ok(reader && reader !== ticket);
+for (const path of ["/private/list","/private/read","/private/publish"]) {
+  assert.equal((await call(path,record)).status,401);
+  assert.equal((await call(path,record,"invalid")).status,401);
+  assert.equal((await call(path,record,ticket,"https://other.invalid")).status,403);
+}
+for (const path of ["/post","/unpublish","/translate","/private/publish"]) {
+  assert.equal((await call(path,record,reader)).status,401);
+}
+assert.equal((await call("/private/publish",{...record,rows:[{zh:"a",en:""}]},ticket)).status,400);
+assert.equal((await call("/private/publish",record,ticket)).status,200);
+assert.equal((await call("/private/publish",record,ticket)).status,409);
+const list = await call("/private/list",{},reader);
+assert.equal(list.headers.get("Cache-Control"),"no-store");
+const [entry] = await list.json();
+assert.equal(entry.revision,1);
+assert.equal(entry.rows,undefined);
+assert.deepEqual(await (await call("/private/read",{id:record.id},reader)).json(),{...record,revision:1});
+assert.equal((await call("/private/publish",{...record,revision:1,summary:"edited"},ticket)).status,200);
+assert.equal((await call("/private/publish",{...record,revision:1},ticket)).status,409);
+assert.equal((await call("/private/read",{id:"absent"},reader)).status,404);
+assert.equal(stored,undefined);
+sqlite.close();
+console.log("PASS: private bilingual snapshots, reader scope, authentication, no public writes and edit conflicts");
 
 const part = {source:"原文",title:false,context:"Earlier text"};
 assert.equal((await call("/translate",part)).status,401);

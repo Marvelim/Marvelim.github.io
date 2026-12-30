@@ -1,17 +1,18 @@
-"""Exercise local-only notes with two independent profiles and mocked network writes."""
+"""Use simulated GitHub login and private storage, never real writing or accounts."""
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(__file__).resolve().parents[1]
 origin = "https://marvelim.github.io"
-requests, removals, errors = [], [], []
+requests, removals, errors, editions = [], [], [], {}
 secret = "Notebook sample 938"
-body = r"Local **body** $x^2$" + "\n\n![test](https://images.invalid/private)"
-def serve(route):
+body = "中文 **示例** $x^2$"
+english = "English **sample** $x^2$"
+def serve(route, allowed):
     req = route.request
     url = urlsplit(req.url)
-    requests.append((req.url, req.post_data))
+    requests.append((req.url,req.post_data))
     if url.netloc == "marvelim.github.io":
         if url.path == "/content/posts/test.md":
             return route.fulfill(body="---\ntitle: Public test\ndate: 2026-05-01\n---\nPublic text")
@@ -25,88 +26,122 @@ def serve(route):
         if url.path == "/config":
             return route.fulfill(headers=headers,json={"clientId":"test"})
         if url.path == "/login":
-            return route.fulfill(headers=headers,json={"ticket":"demo"})
+            if not allowed:
+                return route.fulfill(headers=headers,status=403,json={"error":"Only the blog owner can sign in."})
+            return route.fulfill(headers=headers,json={"ticket":"demo","reader":"read-only"})
+        data = req.post_data_json
+        assert allowed
+        if url.path in ("/private/list","/private/read"):
+            assert req.headers["authorization"] == "Bearer read-only"
+            if url.path == "/private/list":
+                result = [{k:v for k,v in p.items() if k!="rows"} for p in editions.values()]
+            else:
+                result = editions[data["id"]]
+            return route.fulfill(headers=headers,json=result)
+        assert req.headers["authorization"]=="Bearer demo"
+        if url.path == "/private/publish":
+            assert data["revision"] == editions.get(data["id"],{"revision":0})["revision"]
+            data["revision"] += 1
+            editions[data["id"]] = data
+            return route.fulfill(headers=headers,json={"revision":data["revision"]})
         if url.path == "/unpublish":
-            removals.append(req.post_data_json)
+            removals.append(data)
             if len(removals) == 1:
                 return route.fulfill(status=409,headers=headers,json={"error":"Conflict"})
             return route.fulfill(headers=headers,json={"commit":"https://github.com/mock"})
-    return route.abort()
+        raise AssertionError(url.path)
+    route.abort()
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
-    def profile():
+    def profile(allowed=True):
         page = browser.new_page(service_workers="block")
-        page.set_default_timeout(7000)
+        page.set_default_timeout(6000)
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.route("**/*", serve)
+        page.route("**/*",lambda route:serve(route,allowed))
         return page
     owner = profile()
     owner.goto(origin + "/#/notes")
-    owner.evaluate("""([title, body]) => new Promise((resolve,reject) => {
+    owner.evaluate("""([title, body, translated]) => new Promise((resolve,reject) => {
       const req = indexedDB.open('notes-writer',1);
       req.onupgradeneeded = () => {
         const store = req.result.createObjectStore('drafts',{keyPath:'id'});
-        store.put({id:'sample-id',title,body,date:'2026-11-12',category:'Topic & math',updated:1});
-        store.put({id:'rev',title:'Local revision',body:'revision',slug:'other',sha:'abc',date:'2026-11-12',updated:1});
+        const row = (zh,en) => ({zh,en,original:zh,manual:true});
+        store.put({id:'sample-id',title,body,date:'2026-11-12',category:'Topic & math',updated:1,
+          parallel:{title:row(title,'An English title'),rows:[row(body,translated)]}});
       };
       req.onsuccess = () => { req.result.close(); resolve(); };
       req.onerror = () => reject(req.error);
-    })""",[secret,body])
-    owner.goto(origin + "/write.html?draft=sample-id&date=2026-11-12")
-    expect(owner.locator("#visibility")).to_have_text("Private")
-    owner.locator('[data-mode=split]').click()
-    expect(owner.locator("#source")).to_have_value(body)
-    owner.locator("#post").click()
-    expect(owner.locator("#heading")).to_contain_text("public")
-    owner.locator("#close").click()
+    })""",[secret,body,english])
+    owner.goto(origin + "/write.html#draft=sample-id")
+    expect(owner.locator("#visibility")).to_have_text("Local draft")
     owner.locator("#private").click()
+    expect(owner.locator("#options")).to_contain_text("中文 + English")
+    assert not any(data for url,data in requests)
+    owner.get_by_text("Sign in with GitHub",exact=True).click()
+    owner.locator("#options").get_by_text("Publish privately",exact=True).click()
     expect(owner.locator(".journal-entry h1")).to_have_text(secret)
     expect(owner.locator(".entry-body .katex")).to_have_count(1)
-    expect(owner.locator(".katex .vlist[style]").first).to_be_attached()
     private_url = owner.url
-    owner.get_by_text("← Back to Private").click()
+    owner.get_by_role("button",name="English").click()
+    expect(owner.locator(".journal-entry h1")).to_have_text("An English title")
+    expect(owner.locator(".entry-body")).to_contain_text("English sample")
+    expect(owner.locator(".entry-body .katex")).to_have_count(1)
+    owner.get_by_role("button",name="中文").click()
+    expect(owner.locator(".entry-body")).to_contain_text("中文")
+    owner.set_viewport_size({"width":320,"height":760})
+    assert owner.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    owner.screenshot(path="/tmp/private-reader.png")
+    owner.locator(".site-nav").get_by_text("Notes").click()
+    expect(owner.locator(".post-preview")).not_to_have_count(0)
+    expect(owner.get_by_text(secret)).to_be_visible()
+    owner.get_by_text("Public",exact=True).click()
+    expect(owner.locator(".note-visibility [aria-current]")).to_have_text("Public")
+    assert secret not in owner.content()
+    owner.locator(".note-visibility").get_by_text("Private").click()
     expect(owner.locator(".post-preview")).to_have_count(1)
     owner.locator(".entry-category").click()
-    owner.get_by_role("searchbox").fill("sample")
+    owner.get_by_role("searchbox").fill("English title")
     owner.get_by_text("Calendar",exact=True).click()
     owner.locator('[data-day="2026-11-12"]').click()
     expect(owner.locator(".post-preview")).to_contain_text(secret)
     owner.get_by_text("Clear all").click()
     expect(owner.locator(".filtered-heading")).to_have_count(0)
-    owner.set_viewport_size({"width":320,"height":760})
-    assert owner.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    owner.screenshot(path="/tmp/notes-private-mobile.png")
-    owner.get_by_text("Public",exact=True).click()
-    expect(owner.locator(".note-visibility [aria-current]")).to_have_text("Public")
-    assert secret not in owner.content()
+    owner.get_by_text("Sign out",exact=True).click()
+    expect(owner.locator(".private-label")).to_have_count(0)
     owner.goto(private_url)
-    owner.locator(".edit-note").click()
-    expect(owner.locator("#title")).to_have_value(secret)
-    other = profile()
+    expect(owner.get_by_text("Sign in with GitHub ↗")).to_be_visible()
+    assert secret not in owner.content()
+    other = profile(False)
     other.goto(private_url)
-    expect(other.locator("#content")).to_contain_text("isn’t saved")
-    other.goto(origin + "/#/private")
-    expect(other.locator(".notes-empty")).to_contain_text("No private notes")
-    other.goto(owner.url)
-    expect(other.locator("#message")).to_contain_text("isn’t saved")
-    expect(other.locator("#title")).to_have_value("")
-    leaks = [(url,data) for url,data in requests if data or secret in url or "images.invalid" in url or ("sample-id" in url and "write.html?draft=sample-id" not in url)]
-    assert not leaks, leaks
+    other.get_by_text("Sign in with GitHub ↗").click()
+    expect(other.locator("#message")).to_contain_text("Only the blog owner")
+    assert secret not in other.content()
+    second = profile()
+    second.goto(private_url)
+    second.get_by_text("Sign in with GitHub ↗").click()
+    expect(second.locator(".journal-entry h1")).to_have_text(secret)
+    second.locator(".edit-note").click()
+    expect(second.locator(".cell[lang=en] textarea").last).to_have_value(english)
+    second.locator(".cell[lang=en] .rendered").last.click()
+    second.locator(".cell[lang=en] textarea").last.fill("Unpublished changes")
+    expect(second.locator("#saved")).to_have_text("Saved locally")
+    second.goto(private_url)
+    second.get_by_role("button",name="English").click()
+    expect(second.locator(".entry-body")).to_contain_text("English sample")
+    assert all("sample-id" not in url and secret not in url for url,_ in requests)
+    assert len(editions)==1
     owner.goto(origin + "/write.html?edit=test")
     expect(owner.locator("#visibility")).to_have_text("Public")
     owner.locator("#private").click()
-    owner.get_by_text("Sign in with GitHub").click()
-    confirm = owner.get_by_text("Save locally and unpublish")
+    owner.get_by_text("Sign in with GitHub",exact=True).click()
+    confirm = owner.get_by_text("Publish privately and withdraw")
     confirm.click()
-    expect(owner.locator("#message")).to_have_text("Conflict")
-    expect(owner.locator("#visibility")).to_have_text("Public")
+    expect(owner.locator("#message")).to_contain_text("public removal was not confirmed")
     owner.locator("#private").click()
     confirm.click()
-    expect(owner.locator("#visibility")).to_have_text("Private")
-    assert len(removals)==2 and set(removals[1])=={"slug","sha"} and removals[1]["slug"]=="test"
-    owner.locator("#back").click()
-    expect(owner.locator(".post-preview")).to_have_count(2)
+    expect(owner.locator(".journal-entry h1")).to_have_text("Public test")
+    assert len(removals)==2 and set(removals[1])=={"slug","sha"}
     assert not errors, errors
     browser.close()
-print("PASS: existing draft, private save/read/edit, profile isolation, filters, no upload, unpublish conflict & success")
+print("PASS: private bilingual publish, anonymous/other-owner isolation, second device, filters, drafts, withdrawal")
