@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://marvelim-notes.marvelim.workers.dev; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://marvelim-notes.marvelim.workers.dev; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Write — Notes</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="assets/lib/vditor/dist/index.css">
   <link rel="stylesheet" id="vditorKatexStyle" href="assets/lib/katex/katex.min.css">
   <link rel="stylesheet" href="assets/styles.css?v=33">
-  <link rel="stylesheet" href="assets/write.css?v=5">
+  <link rel="stylesheet" href="assets/write.css?v=6">
   <script defer src="assets/lib/marked/marked.min.js"></script>
   <script defer id="vditorKatexScript" src="assets/lib/katex/katex.min.js"></script>
   <script defer id="vditorKatexChemScript" src="assets/lib/katex/mhchem.min.js"></script>
@@ -18,9 +18,10 @@
   <script defer src="assets/lib/dompurify/dist/purify.min.js"></script>
   <script defer id="vditorIconScript" src="assets/lib/vditor/dist/js/icons/ant.js"></script>
   <script defer src="assets/lib/vditor/dist/index.min.js"></script>
-  <script defer src="assets/markdown.js"></script>
+  <script defer src="assets/markdown.js?v=2"></script>
   <script defer src="assets/bilingual.js?v=2"></script>
-  <script defer src="assets/write.js?v=4"></script>
+  <script defer src="assets/split.js?v=1"></script>
+  <script defer src="assets/write.js?v=5"></script>
 </head>
 <body>
   <main class="page writer">
@@ -30,7 +31,8 @@
       <button id="new">+ New</button>
       <span class="space"></span>
       <button id="tools" aria-label="More options" title="More options">•••</button>
-      <button id="post" class="primary" disabled>Post ↗</button>
+      <button id="private" class="primary" disabled>Save private</button>
+      <button id="post" disabled>Publish ↗</button>
     </nav>
     <div id="message" role="status" hidden></div>
     <div id="paper" inert>
@@ -66,7 +68,7 @@
       </section>
     </div>
     <footer>
-      <span id="saved" role="status">Opening editor…</span>
+      <span id="visibility"></span><span id="saved" role="status">Opening editor…</span>
       <span class="space"></span><span id="count"></span>
       <button id="focus" aria-pressed="false">Focus</button>
     </footer>

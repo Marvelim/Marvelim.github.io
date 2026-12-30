@@ -39,10 +39,30 @@ function formatDate(value, options = { month: "long", day: "numeric", year: "num
 
 function postBody(text, slug, title) {
   const { body } = parseFrontmatter(text);
+  return renderNoteBody(body, slug, title);
+}
+
+function renderNoteBody(body, slug, title, parse = marked.parse) {
   const template = document.createElement("template");
-  template.innerHTML = DOMPurify.sanitize(marked.parse(body), { SANITIZE_NAMED_PROPS: true, FORBID_TAGS: ["style", "form"] });
+  const options = { SANITIZE_NAMED_PROPS: true, FORBID_TAGS: ["style", "form"] };
+  // A local note can display embedded images without contacting a remote host.
+  if (!slug) {
+    options.FORBID_TAGS.push("video", "audio", "source", "image", "use", "picture");
+    options.FORBID_ATTR = ["srcset", "background", "poster", "ping"];
+  }
+  template.innerHTML = DOMPurify.sanitize(parse(body), options);
   const first = template.content.firstElementChild;
   if (first?.tagName === "H1" && first.textContent.trim() === title) first.remove();
+  if (!slug) {
+    // Keep KaTeX's inline dimensions, but never load CSS resources from a note.
+    for (const el of template.content.querySelectorAll("[style]")) {
+      if (!el.closest(".katex") || /[\\(]/.test(el.getAttribute("style"))) el.removeAttribute("style");
+    }
+    for (const el of template.content.querySelectorAll("[src]")) {
+      if (!/^data:image\/(png|jpeg|webp|gif);base64,/i.test(el.getAttribute("src"))) el.removeAttribute("src");
+    }
+    return template.innerHTML;
+  }
   // Markdown assets are relative to the source file, not index.html.
   for (const element of template.content.querySelectorAll("[src], a[href]")) {
     const attribute = element.hasAttribute("src") ? "src" : "href";
