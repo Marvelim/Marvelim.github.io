@@ -592,3 +592,25 @@ button:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* The owner's published edition shares the public reading layout. */
+.private-label { color: var(--accent); display: inline-flex; align-items: center; gap: .35rem; }
+.private-label::before {
+  content: ""; width: .8rem; height: .8rem; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5'%3E%3Crect x='3' y='7' width='10' height='8' rx='1.5'/%3E%3Cpath d='M5 7V5a3 3 0 0 1 6 0v2M8 10v2'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.note-language { display: inline-flex; margin-left: auto; border: 1px solid var(--line); border-radius: .4rem; }
+.note-language button {
+  padding: .35rem .8rem;
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  border-radius: .32rem;
+  cursor: pointer;
+}
+.note-language button:hover { color: var(--accent); }
+.note-language button[aria-pressed=true] { color: white; background: var(--accent); }
+@media (max-width: 36rem) {
+  .note-language { margin: .65rem 100% 0 0; flex-shrink: 0; }
+}
