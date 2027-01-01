@@ -1,12 +1,5 @@
 [
   {
-    "slug": "2026-12-23-modern-rl-algorithms-329b31",
-    "title": "Modern RL algorithms",
-    "date": "2026-12-23",
-    "category": "Reinforcement Learning",
-    "summary": "How do we estimate a policy gradient from sampled trajectories? From REINFORCE and baselines to one-step actor–critic and trust regions."
-  },
-  {
     "slug": "some-unforgettable-lessons",
     "title": "Some Unforgettable Lessons",
     "date": "2026-12-21",
