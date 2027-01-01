@@ -59,6 +59,25 @@ when available. For posts made up of equations or images, add a summary by hand.
 Deploy the publisher Worker with the updated editor so online edits save the
 category in the Markdown file.
 
+### Link to a formula
+
+Use a unique KaTeX tag in a display equation and link to it anywhere in the
+same note. The tag stays with the formula when other equations move.
+
+```markdown
+$$
+G_t = r_t + \gamma G_{t+1} \tag{PG}
+$$
+
+回到[这个公式](#eq-PG)，我们可以继续展开。
+```
+
+Hover over the words to preview the formula. In Split's preview, Preview
+mode and the reader, click to jump to it or use Tab and Enter. Escape closes
+the preview. On touch screens, tap once to preview and again to jump.
+Source and Instant keep normal text editing on click. For a multi-line
+derivation, place the tag after `\end{aligned}` and before the closing `$$`.
+
 ### Public and private notes
 
 The editor automatically saves local drafts in IndexedDB. Cmd/Ctrl+S saves
