@@ -209,6 +209,7 @@ function switchMode(next) {
   readInstant();
   if (mode === "bilingual") bilingual.leave();
   mode = next;
+  byId("takeaway-tools").hidden = next === "preview";
   titleField.hidden = next === "bilingual";
   byId("parallel").hidden = next !== "bilingual";
   if (next === "bilingual") bilingual.open();
@@ -580,7 +581,89 @@ async function insertImage(file) {
     change({ body: source.value });
   }
 }
+// A normal Markdown quote survives export, switching editors and publishing.
+function insertTakeaway(color) {
+  const header = `> [!takeaway-${color}] Takeaway\n> `;
+  if (mode === "instant") {
+    const root = editor.vditor.ir.element;
+    editor.focus();
+    const selection = getSelection();
+    // Insert after the top-level block, even inside a list or another takeaway.
+    if (selection.rangeCount && root.contains(selection.anchorNode)) {
+      selection.collapseToEnd();
+      let block = selection.anchorNode;
+      while (block !== root && block.parentNode !== root) block = block.parentNode;
+      if (block !== root && block.nodeType === Node.ELEMENT_NODE) {
+        selection.collapse(block, block.childNodes.length);
+      }
+    }
+    const existing = new Set(root.querySelectorAll("blockquote.callout"));
+    editor.insertMD(header + "…");
+    const box = Array.from(root.querySelectorAll("blockquote.callout")).find(el => !existing.has(el));
+    if (box) {
+      selection.selectAllChildren(box.lastElementChild);
+      box.scrollIntoView({block: "nearest"});
+    }
+    readInstant();
+    return;
+  }
+  const field = mode === "bilingual" ? byId("pairs").querySelector(".pair:not(.pair-title) textarea:focus") : source;
+  if (!field) return bilingual.append(header);
+  const { value, selectionStart: start, selectionEnd: end } = field;
+  const before = value.slice(0, start), after = value.slice(end);
+  const leading = !before || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+  const trailing = !after || after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n";
+  const content = value.slice(start, end).replace(/\n/g, "\n> ");
+  const block = leading + header + content;
+  field.focus({preventScroll: true});
+  // Native text insertion keeps a single Undo step and emits the usual input event.
+  if (!document.execCommand("insertText", false, block + trailing)) {
+    field.setRangeText(block + trailing, start, end, "end");
+    field.dispatchEvent(new Event("input", {bubbles: true}));
+  }
+  const caret = start + block.length;
+  field.setSelectionRange(caret, caret);
+}
+
+function bindTakeaways() {
+  const tools = byId("takeaway-tools"), trigger = byId("takeaway"), palette = byId("takeaway-palette");
+  function toggle(open) {
+    palette.hidden = !open;
+    trigger.setAttribute("aria-expanded", String(open));
+  }
+  // Keep the editing caret while choosing a color with the pointer.
+  tools.onmousedown = e => e.preventDefault();
+  trigger.onclick = () => {
+    preferInstant = false;
+    toggle(palette.hidden);
+  };
+  for (const color of takeawayColors) {
+    const choice = document.createElement("button");
+    choice.dataset.subtype = "takeaway-" + color;
+    choice.textContent = color[0].toUpperCase() + color.slice(1);
+    choice.onclick = () => {
+      toggle(false);
+      insertTakeaway(color);
+    };
+    palette.append(choice);
+  }
+  document.addEventListener("pointerdown", e => {
+    if (!tools.contains(e.target) && !palette.hidden) toggle(false);
+  });
+  document.addEventListener("keydown", e => {
+    if (!palette.hidden && e.key === "Escape") {
+      e.stopPropagation();
+      toggle(false);
+      if (tools.contains(document.activeElement)) trigger.focus();
+    }
+  }, true);
+  tools.addEventListener("focusout", e => {
+    if (!tools.contains(e.relatedTarget)) toggle(false);
+  });
+}
+
 function bindTools() {
+  bindTakeaways();
   byId("private").onclick = () => {
     try { reviewPrivate(); } catch (err) { report(err); }
   };
@@ -643,7 +726,8 @@ function prepareRenderer() {
     loadAsset("marked-katex-extension/lib/index.umd.js", "", true),
     loadAsset("dompurify/dist/purify.min.js")
   ]).then(() => {
-    configureMarked();
+    configureMarkdown();
+    configureMath();
     rendererReady = true;
     renderPreview();
     if (mode === "bilingual") bilingual.render();

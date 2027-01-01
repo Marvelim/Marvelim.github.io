@@ -10,7 +10,7 @@ const bilingual = (() => {
   let live = false, running = 0, current, connected;
   const marker = /⟦\d+⟧/g;
   // Hide literal spans and destinations from the model, including inline image data.
-  const literals = /^(?: {0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))|^(?:(?: {4}|\t).*\n?)+|(`+)[^\n]*?\2|\$\$[\s\S]*?\$\$|(?<!\\)\$(?:\\.|[^$\n\\])+\$|\\\[[\s\S]*?\\\]|\\\(.*?\\\)|!\[[^\]]*\]\((?:[^()\n]|\([^()]*\))*\)|(?<=\])\((?:[^()\n]|\([^()]*\))*\)|<[^>\n]+>|https?:\/\/[^\s<>]+|data:image\/[^\s)]+|⟦\d+⟧/gm;
+  const literals = /^ {0,3}>[ \t]*\[!takeaway(?:-[a-z]+)?\][^\n]*|^(?: {0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))|^(?:(?: {4}|\t).*\n?)+|(`+)[^\n]*?\2|\$\$[\s\S]*?\$\$|(?<!\\)\$(?:\\.|[^$\n\\])+\$|\\\[[\s\S]*?\\\]|\\\(.*?\\\)|!\[[^\]]*\]\((?:[^()\n]|\([^()]*\))*\)|(?<=\])\((?:[^()\n]|\([^()]*\))*\)|<[^>\n]+>|https?:\/\/[^\s<>]+|data:image\/[^\s)]+|⟦\d+⟧/gm;
   function protect(text) {
     const values = [];
     const masked = text.replace(literals, s => "⟦" + (values.push(s)-1) + "⟧");
@@ -319,9 +319,9 @@ const bilingual = (() => {
         const value = !zh && v.partial !== null ? v.partial : item[side];
         if (!editing && field.value !== item[side]) field.value = item[side];
         field.hidden = !editing && Boolean(value);
-        const showMath = editing && !isTitle && /\$|[*`#_]|!\[/.test(value);
-        preview.hidden = !field.hidden && !showMath;
-        preview.classList.toggle("editing", showMath);
+        const showPreview = editing && !isTitle && (/\$|[*`#_]|!\[/.test(value) || takeawayHeader.test(value));
+        preview.hidden = !field.hidden && !showPreview;
+        preview.classList.toggle("editing", showPreview);
         if (!field.hidden) fit(field);
         if (preview.hidden || (value === cached && streaming === (v.partial !== null))) return;
         streaming = v.partial !== null;
@@ -433,7 +433,7 @@ const bilingual = (() => {
     current.rows.push(item);
     const v = addRow(item);
     commit();
-    if (!text) v.zh.edit();
+    if (!text || takeawayHeader.test(text)) v.zh.edit();
   }
   function leave() {
     live = false;

@@ -27,6 +27,8 @@ def excerpt(text):
     body = re.sub(r"^```.*?^```[^\n]*|\$\$.*?\$\$", "\n\n", body, flags=re.M | re.S)
     for paragraph in re.split(r"\n\s*\n", body):
         paragraph = re.sub(r"^#{1,6}\s+.*$", "", paragraph, flags=re.M)
+        if re.match(r"^ {0,3}>[ \t]*\[!takeaway(?:-[a-z]+)?\]", paragraph.lstrip(), re.I):
+            paragraph = re.sub(r"^ {0,3}>[ \t]?", "", paragraph.lstrip().partition("\n")[2], flags=re.M)
         paragraph = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", paragraph)
         paragraph = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", paragraph)
         paragraph = re.sub(r"<[^>]+>|\*\*|__|`", "", paragraph)

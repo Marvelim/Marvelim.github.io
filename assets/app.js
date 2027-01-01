@@ -9,7 +9,7 @@ function prepareMarkdown() {
   return markdownReady ||= Promise.all([
     loadAsset("marked/marked.min.js"),
     loadAsset("dompurify/dist/purify.min.js")
-  ]).catch(error => {
+  ]).then(configureMarkdown).catch(error => {
     markdownReady = null;
     throw error;
   });
@@ -21,7 +21,7 @@ function prepareMath() {
     loadAsset("katex/katex.min.css"),
     loadAsset("katex/katex.min.js", "", true),
     loadAsset("marked-katex-extension/lib/index.umd.js", "", true)
-  ]).then(configureMarked).catch(() => {
+  ]).then(configureMath).catch(() => {
     // Keep the text readable if the optional typesetter is unavailable.
     mathReady = null;
   });
@@ -461,7 +461,7 @@ const prefetched = new Set();
 function warmWriter(event) {
   const link = event.target.closest("a.write-note, a.edit-note");
   if (!link || link.hash || navigator.connection?.saveData || link.origin !== location.origin) return;
-  for (const href of [link.href, "assets/write.js?v=11", "assets/split.js?v=2", "assets/bilingual.js?v=4", "assets/write.css?v=8"]) {
+  for (const href of [link.href, "assets/write.js?v=12", "assets/split.js?v=2", "assets/bilingual.js?v=5", "assets/write.css?v=9"]) {
     if (prefetched.has(href)) continue;
     prefetched.add(href);
     const hint = document.createElement("link");
