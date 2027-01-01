@@ -1,0 +1,48 @@
+/* A soft ink shadow keeps equation references distinct from ordinary links. */
+.content a[href^="#eq-"], #instant .vditor-ir__link[data-equation] {
+  color: inherit;
+  cursor: help;
+  text-decoration: none;
+  background: linear-gradient(transparent 63%, #c52d6024 63%, #c52d6010 94%, transparent 94%);
+  text-shadow: 0 .12em .28em #b32c583b;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.content a[href^="#eq-"]:is(:hover, :focus-visible, [aria-describedby]),
+#instant .vditor-ir__link[data-equation]:hover { color: var(--accent); }
+.equation-popover {
+  position: fixed;
+  z-index: 1000;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  max-height: 60vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: .75rem 1rem;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid #e6dce0;
+  border-radius: .55rem;
+  box-shadow: 0 5px 24px #4726361c, 0 1px 3px #4726360c;
+  font: 1rem/1.5 var(--font-serif);
+}
+.equation-popover .katex-display { margin: 0; min-width: max-content; }
+.equation-popover .katex-display .katex-html > .katex-tag { position: static; margin-left: 1.3em; color: var(--accent); }
+.katex-display.equation-target {
+  outline: 2px solid #c52d604d;
+  outline-offset: 3px;
+  border-radius: 3px;
+  background: #c52d6009;
+}
+/* Mirror only the ink under marked words. All keystrokes and selections stay native. */
+#work { position: relative; }
+.equation-mirror {
+  position: absolute;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.equation-mirror span { background: linear-gradient(transparent 62%, #c52d602b 62%, transparent); }
