@@ -35,6 +35,23 @@
   font-style: italic;
   font-display: swap;
 }
+/* Prefer the small Pagella subsets for the controls and common text.
+   Keep the original faces above for all other glyphs and italic text. */
+@font-face {
+  font-family: "TeX Gyre Pagella";
+  src: url("fonts/pagella-latin-regular.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+2000-206F, U+2190-21FF;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TeX Gyre Pagella";
+  src: url("fonts/pagella-latin-bold.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+2000-206F, U+2190-21FF;
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   --bg:        #ffffff;  /* pure white            */
   --ink:       #242424;  /* dark gray text        */

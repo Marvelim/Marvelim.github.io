@@ -10,17 +10,14 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪄</text></svg>" />
 
   <!-- Fonts: TeX Gyre Pagella for text, JetBrains Mono for code and years -->
-  <link rel="preload" href="assets/fonts/texgyrepagella-regular.otf" as="font" type="font/otf" crossorigin />
+  <link rel="preload" href="assets/fonts/pagella-latin-regular.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" media="print" id="mono-font" />
 
-  <!-- Math typesetting -->
-  <link rel="stylesheet" href="assets/lib/katex/katex.min.css" />
-
-  <link rel="stylesheet" href="assets/styles.css?v=36" />
+  <link rel="stylesheet" href="assets/styles.css?v=37" />
   <link rel="stylesheet" href="assets/equations.css?v=2">
-  <script defer src="assets/equations.js?v=1"></script>
+  <script defer src="assets/equations.js?v=2"></script>
 </head>
 <body>
   <main class="page">
@@ -33,12 +30,8 @@
   </main>
 
   <!-- Markdown + math pipeline -->
-  <script src="assets/lib/marked/marked.min.js"></script>
-  <script defer src="assets/lib/katex/katex.min.js"></script>
-  <script defer src="assets/lib/marked-katex-extension/lib/index.umd.js"></script>
-  <script defer src="assets/lib/dompurify/dist/purify.min.js"></script>
   <script defer src="assets/library.js?v=1"></script>
-  <script defer src="assets/markdown.js?v=2"></script>
-  <script defer src="assets/app.js?v=16"></script>
+  <script defer src="assets/markdown.js?v=3"></script>
+  <script defer src="assets/app.js?v=18"></script>
 </body>
 </html>
