@@ -23,10 +23,37 @@ function loadAsset(path, id, ordered = false) {
   });
 }
 
+// Use the same quoted callout format that Instant can edit and export.
+const takeawayColors = ["rose", "honey", "mint", "sky", "lilac"];
+const takeawayHeader = /^ {0,3}>[ \t]*\[!takeaway(?:-([a-z]+))?\][ \t]*([^\n]*)(?:\n|$)/i;
+const takeawayBlock = {
+  name: "takeaway",
+  level: "block",
+  tokenizer(src) {
+    const header = takeawayHeader.exec(src);
+    if (!header) return;
+    const color = header[1]?.toLowerCase() || "rose";
+    if (!takeawayColors.includes(color)) return;
+    const quoted = /^(?: {0,3}>[^\n]*(?:\n|$))*/.exec(src.slice(header[0].length))[0];
+    const body = quoted.replace(/^ {0,3}>[ \t]?/gm, "");
+    return { type: "takeaway", raw: header[0] + quoted, color,
+      title: header[2].trim() || "Takeaway", tokens: this.lexer.blockTokens(body) };
+  },
+  renderer(token) {
+    return `<blockquote class="callout" data-subtype="takeaway-${token.color}">` +
+      `<div class="callout-info">${escapeHtml(token.title)}</div>` +
+      this.parser.parse(token.tokens) + "</blockquote>\n";
+  }
+};
+
 // Reserve placeholders only for math tokens emitted by this parser.
 const mathPrefix = Math.random().toString(36).slice(2) + "-";
-function configureMarked() {
+function configureMarkdown() {
   marked.setOptions({ gfm: true, breaks: false });
+  marked.use({ extensions: [takeawayBlock] });
+}
+
+function configureMath() {
   if (typeof markedKatex === "function") {
     const math = markedKatex({ throwOnError: false, nonStandard: true });
     for (const extension of math.extensions) {

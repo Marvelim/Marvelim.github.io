@@ -631,3 +631,52 @@ button:focus-visible {
 @media (max-width: 36rem) {
   .note-language { margin: .65rem 100% 0 0; flex-shrink: 0; }
 }
+
+/* Quoted takeaways share their palette with Instant and the writer's swatches. */
+[data-subtype="takeaway" i], [data-subtype="takeaway-rose" i], #takeaway {
+  --petal: #d74472; --bloom: #a32451; --wash: #fff1f5;
+}
+[data-subtype="takeaway-honey" i] {
+  --petal: #e99b19; --bloom: #925000; --wash: #fff7df;
+}
+[data-subtype="takeaway-mint" i] {
+  --petal: #13a184; --bloom: #076853; --wash: #eaf9f2;
+}
+[data-subtype="takeaway-sky" i] {
+  --petal: #3988d9; --bloom: #245c9e; --wash: #edf6ff;
+}
+[data-subtype="takeaway-lilac" i] {
+  --petal: #9661d8; --bloom: #6d409e; --wash: #f5efff;
+}
+:is(.content, #instant) blockquote.callout[data-subtype|="takeaway" i] {
+  --callout-color: var(--bloom);
+  background: var(--wash);
+  color: var(--ink);
+  font-style: normal;
+  border: 1px solid color-mix(in srgb, var(--petal) 22%, transparent);
+  border-radius: .85rem;
+  margin: 1.35em 0;
+  padding: .85em 1.15em 1em;
+  overflow-wrap: anywhere;
+}
+:is(.content, #instant) blockquote[data-subtype|="takeaway" i] > .callout-info {
+  display: flex;
+  align-items: center;
+  color: var(--bloom);
+  font: bold 1.04em/1.5 var(--font-serif);
+  margin: 0 0 .3em;
+  text-align: left;
+}
+blockquote[data-subtype|="takeaway" i] > .callout-info::before,
+#takeaway-tools button::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  margin-right: .42em;
+  background: radial-gradient(circle, #fff9db 0 15%, transparent 17%), var(--petal);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(12 12 12)'%3E%3Cellipse cx='12' cy='12' rx='4' ry='12'/%3E%3Cellipse cx='12' cy='12' rx='4' ry='12' transform='rotate(60 12 12)'/%3E%3Cellipse cx='12' cy='12' rx='4' ry='12' transform='rotate(-60 12 12)'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+}
+.content blockquote[data-subtype|="takeaway" i] > :nth-child(2) { margin-top: 0; }
+.content blockquote[data-subtype|="takeaway" i] > :last-child { margin-bottom: 0; }

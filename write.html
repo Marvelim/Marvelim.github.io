@@ -7,13 +7,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://marvelim-notes.marvelim.workers.dev; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Write — Notes</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="assets/styles.css?v=37">
-  <link rel="stylesheet" href="assets/write.css?v=8">
+  <link rel="stylesheet" href="assets/styles.css?v=38">
+  <link rel="stylesheet" href="assets/write.css?v=9">
   <script defer src="assets/library.js?v=1"></script>
-  <script defer src="assets/markdown.js?v=3"></script>
-  <script defer src="assets/bilingual.js?v=4"></script>
+  <script defer src="assets/markdown.js?v=4"></script>
+  <script defer src="assets/bilingual.js?v=5"></script>
   <script defer src="assets/split.js?v=2"></script>
-  <script defer src="assets/write.js?v=11"></script>
+  <script defer src="assets/write.js?v=12"></script>
   <link rel="stylesheet" href="assets/equations.css?v=2">
   <script defer src="assets/equations.js?v=2"></script>
 </head>
@@ -64,6 +64,10 @@
     <footer>
       <span id="visibility"></span><span id="saved" role="status">Opening editor…</span>
       <span class="space"></span><span id="count"></span>
+      <div id="takeaway-tools" hidden>
+        <button id="takeaway" aria-expanded="false" aria-controls="takeaway-palette">Takeaway</button>
+        <div id="takeaway-palette" role="group" aria-label="Takeaway color" hidden></div>
+      </div>
       <button id="focus" aria-pressed="false">Focus</button>
     </footer>
   </main>

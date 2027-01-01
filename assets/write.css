@@ -169,3 +169,37 @@ dialog p { font-size: 1rem; overflow-wrap: anywhere; margin: .6rem 0 1rem; }
   background-size: 100% 1lh;
   background-attachment: local;
 }
+
+#takeaway-tools { position: relative; }
+#takeaway-tools button { display: flex; align-items: center; }
+#takeaway[aria-expanded=true], #takeaway:hover { color: var(--accent); }
+#takeaway-palette {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + .5rem);
+  display: grid;
+  gap: .32rem;
+  padding: .48rem;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: .9rem;
+  box-shadow: 0 .4rem 1.6rem #41223819;
+}
+#takeaway-palette button {
+  color: var(--bloom);
+  background: var(--wash);
+  border-radius: .5rem;
+  padding: .3rem 1rem;
+  min-width: 8.4rem;
+  gap: .3rem;
+  font: bold .97rem var(--font-serif);
+}
+#takeaway-palette button:is(:hover,:focus-visible) {
+  outline: 1.5px solid var(--petal);
+  outline-offset: -1px;
+}
+@media (max-width: 31rem) {
+  footer { gap: .6rem; }
+  #takeaway { width: 2.5rem; font-size: 0; justify-content: center; }
+  #takeaway-tools #takeaway::before { width: 1.4rem; height: 1.4rem; margin: 0; }
+}
