@@ -33,6 +33,12 @@ def route_local(route):
         return route.fulfill(path=f)
     route.abort()
 
+def check_preview(popup):
+    tag = popup.locator(".katex-tag")
+    expect(tag).to_have_text("(PG)")
+    expect(tag).to_be_hidden()
+    expect(popup.locator(".katex-html")).to_be_visible()
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
     def new_page(**kwargs):
@@ -52,8 +58,9 @@ with sync_playwright() as pw:
     tip = page.locator("#equation-popover")
     expect(page.locator("#saved")).to_have_text("Saved locally")
     expect(page.locator("#preview .katex-tag")).to_have_count(2)
+    expect(page.locator("#preview .katex-tag:visible")).to_have_count(0)
     link.hover()
-    expect(tip.locator(".katex-tag")).to_have_text("(PG)")
+    check_preview(tip)
     assert tip.bounding_box()["y"] + tip.bounding_box()["height"] < link.bounding_box()["y"]
     page.screenshot(path="/tmp/notes-equations-split.png")
     link.click()
@@ -76,19 +83,21 @@ with sync_playwright() as pw:
     source.fill(body)
     page.locator("[data-mode=preview]").click()
     link.focus()
-    expect(tip.locator(".katex-tag")).to_have_text("(PG)")
+    check_preview(tip)
     page.keyboard.press("Escape")
     page.locator("[data-mode=source]").click()
     span = page.locator('.equation-mirror span').first
     expect(span).to_be_visible()
-    box = span.bounding_box()
+    # Mode changes rebuild the textarea mirror on the next animation frame.
+    box = span.evaluate("el => el.getBoundingClientRect().toJSON()")
     page.mouse.move(box["x"] + box["width"]/2,box["y"] + box["height"]/2)
-    expect(tip.locator(".katex-tag")).to_have_text("(PG)")
+    check_preview(tip)
     page.locator("[data-mode=instant]").click()
     instant = page.locator('#instant .vditor-ir__link[data-equation="PG"]')
     expect(page.locator("#instant .vditor-ir .katex-tag")).to_have_count(2)
+    expect(page.locator("#instant .vditor-ir .katex-tag:visible")).to_have_count(0)
     instant.hover()
-    expect(tip.locator(".katex-tag")).to_have_text("(PG)")
+    check_preview(tip)
     page.locator("[data-mode=split]").click()
     assert '[这个公式](#eq-PG)' in source.input_value()
     assert r'\tag{PG}' in source.input_value()
@@ -97,7 +106,8 @@ with sync_playwright() as pw:
     page.goto(url)
     reader = page.locator('a[href="#eq-PG"]')
     reader.hover()
-    expect(tip.locator(".katex-tag")).to_have_text("(PG)")
+    expect(page.locator(".entry-body .katex-tag:visible")).to_have_count(0)
+    check_preview(tip)
     page.screenshot(path="/tmp/notes-equations-reader.png")
     reader.click()
     expect(page.locator(".equation-target")).to_be_in_viewport()
@@ -107,7 +117,7 @@ with sync_playwright() as pw:
     mobile_link = phone.locator('a[href="#eq-PG"]')
     mobile_link.tap()
     popup = phone.locator("#equation-popover")
-    expect(popup.locator(".katex-tag")).to_have_text("(PG)")
+    check_preview(popup)
     box = popup.bounding_box()
     assert box["x"] >= 0 and box["x"]+box["width"] <= 375
     phone.screenshot(path="/tmp/notes-equations-phone.png")

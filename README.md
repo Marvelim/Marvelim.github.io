@@ -62,7 +62,8 @@ category in the Markdown file.
 ### Link to a formula
 
 Use a unique KaTeX tag in a display equation and link to it anywhere in the
-same note. The tag stays with the formula when other equations move.
+same note. Tags are internal labels. They stay in the Markdown source and
+are hidden in rendered equations and hover previews.
 
 ```markdown
 $$
