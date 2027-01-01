@@ -2,7 +2,30 @@
 
 const DEFAULT_PAGE = "about";
 let renderVersion = 0;
-let postsRequest;
+let postsRequest, markdownReady, mathReady;
+
+// Start these alongside the article request. The calendar needs none of them.
+function prepareMarkdown() {
+  return markdownReady ||= Promise.all([
+    loadAsset("marked/marked.min.js"),
+    loadAsset("dompurify/dist/purify.min.js")
+  ]).catch(error => {
+    markdownReady = null;
+    throw error;
+  });
+}
+
+function prepareMath() {
+  return mathReady ||= Promise.all([
+    prepareMarkdown(),
+    loadAsset("katex/katex.min.css"),
+    loadAsset("katex/katex.min.js", "", true),
+    loadAsset("marked-katex-extension/lib/index.umd.js", "", true)
+  ]).then(configureMarked).catch(() => {
+    // Keep the text readable if the optional typesetter is unavailable.
+    mathReady = null;
+  });
+}
 
 const safeSlug = (s) => s.replace(/[^a-z0-9_-]/gi, "");
 
@@ -59,9 +82,11 @@ async function renderPage(event) {
     if (el.dataset.route !== route) el.replaceChildren();
     el.dataset.route = route;
     try {
+      if (reading) prepareMath();
       const [publicPosts, personal] = await Promise.all([
         privateView ? [] : loadPosts(),
-        privateView || route === "notes" ? library.read(reading ? key : undefined) : null
+        privateView || route === "notes" ? library.read(reading ? key : undefined) : null,
+        reading ? prepareMarkdown() : null
       ]);
       if (version !== renderVersion) return;
       if (privateView && !personal) {
@@ -75,6 +100,10 @@ async function renderPage(event) {
         ...p, slug:p.id, private:true, category:p.category || "Uncategorized"
       }))).sort((a,b) => b.date.localeCompare(a.date));
       if (reading) {
+        if (privateView && posts.some(p => p.rows?.some(row => row.zh?.includes("$") || row.en?.includes("$")))) {
+          await mathReady;
+          if (version !== renderVersion) return;
+        }
         if (wasNotes && event?.oldURL && !history.state?.archive) {
           history.replaceState({ archive: new URL(event.oldURL).hash }, "");
         }
@@ -98,7 +127,9 @@ async function renderMarkdownPage(el, slug, version) {
   el.className = "content page-" + slug;
   setActiveNav(slug);
   try {
-    const { meta, body } = parseFrontmatter(await fetchText(`content/${slug}.md`));
+    const [text] = await Promise.all([fetchText(`content/${slug}.md`), prepareMarkdown()]);
+    const { meta, body } = parseFrontmatter(text);
+    if (body.includes("$")) await prepareMath();
     if (version !== renderVersion) return;
     document.title = meta.title || "Mingyu Li";
     el.innerHTML = marked.parse(body);
@@ -169,7 +200,7 @@ function renderPost(el, posts, slug, version, local) {
       article.lang = lang === "en" ? "en" : "zh-CN";
       const title = lang === "en" ? post.englishTitle : post.title;
       header.innerHTML = titleMarkup(title);
-      target.innerHTML = renderNoteBody(post.rows.map(row => row[lang]).join("\n\n"), null, title);
+      target.replaceChildren(renderNoteBody(post.rows.map(row => row[lang]).join("\n\n"), null, title));
       article.querySelectorAll("[data-language]").forEach(button => {
         button.setAttribute("aria-pressed", button.dataset.language === lang);
       });
@@ -190,8 +221,9 @@ function renderPost(el, posts, slug, version, local) {
   async function read() {
     try {
       const text = await fetchText(`content/posts/${post.slug}.md`);
+      if (text.includes("$")) await prepareMath();
       if (version !== renderVersion) return;
-      target.innerHTML = postBody(text, post.slug, post.title);
+      target.replaceChildren(postBody(text, post.slug, post.title));
       for (const section of post.sections || []) {
         const link = target.querySelector(`a[href="#/note/${section.slug}"]`);
         const meta = link?.closest("p");
@@ -424,6 +456,23 @@ function renderNotes(el, posts, key, route) {
   if (focusDay) el.querySelector('[data-day][tabindex="0"]')?.focus({ preventScroll: true });
 }
 
+// Warm the writer only on intent. Calendar readers never need the Instant engine.
+const prefetched = new Set();
+function warmWriter(event) {
+  const link = event.target.closest("a.write-note, a.edit-note");
+  if (!link || link.hash || navigator.connection?.saveData || link.origin !== location.origin) return;
+  for (const href of [link.href, "assets/write.js?v=11", "assets/split.js?v=2", "assets/bilingual.js?v=4", "assets/write.css?v=8"]) {
+    if (prefetched.has(href)) continue;
+    prefetched.add(href);
+    const hint = document.createElement("link");
+    hint.rel = "prefetch";
+    hint.href = href;
+    document.head.append(hint);
+  }
+}
+for (const type of ["pointerover", "focusin", "pointerdown"]) {
+  document.getElementById("content").addEventListener(type, warmWriter);
+}
 window.addEventListener("pageshow", event => {
   if (event.persisted) renderPage();
 });
@@ -438,7 +487,7 @@ if (readerSession) setTimeout(() => {
   }
 }, readerSession.until - Date.now() + 10);
 window.addEventListener("hashchange", renderPage);
-window.addEventListener("DOMContentLoaded", () => {
-  configureMarked();
-  renderPage();
-});
+const monoFont = document.getElementById("mono-font");
+if (monoFont.sheet) monoFont.media = "all";
+else monoFont.onload = () => { monoFont.media = "all"; };
+renderPage();

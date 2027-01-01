@@ -24,6 +24,8 @@ footer { flex-wrap: wrap; row-gap: 0; }
 .primary { background: var(--accent); color: white; padding: .25rem 1rem; border-radius: .35rem; }
 .primary:hover { color: white; background: #a3204d; }
 textarea { display: block; width: 100%; outline: none; resize: none; }
+#title, #summary, .pair textarea { field-sizing: content; min-height: 1lh; }
+#work:not(.split) #source { field-sizing: content; }
 textarea::placeholder { color: var(--ink-faint); }
 #title {
   font-size: clamp(2rem, 5vw, 2.95rem); font-weight: bold; line-height: 1.2;

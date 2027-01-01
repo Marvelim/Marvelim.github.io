@@ -4,7 +4,11 @@ const byId = id => document.getElementById(id);
 const titleField = byId("title"), dateField = byId("date"), source = byId("source");
 const params = new URLSearchParams(location.search);
 const encoder = new TextEncoder();
-let editor, db, note, mode = "instant", ticket, lastInstant, saving, unsaved = false;
+let editor, db, note, mode = "source", ticket, lastInstant, saving, unsaved = false;
+let instantLoading, preferInstant, rendererReady = false, mathReady;
+let previewTimer, countTimer;
+const instantButton = document.querySelector('[data-mode="instant"]');
+const preview = document.querySelector("#preview .entry-body");
 
 function notice(text, link, label) {
   const el = byId("message");
@@ -42,18 +46,35 @@ byId("close").onclick = () => byId("panel").close();
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("notes-writer", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("drafts", { keyPath: "id" });
-    request.onsuccess = () => resolve(request.result);
+    const request = indexedDB.open("notes-writer");
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore("drafts", { keyPath: "id" }).createIndex("slug", "slug");
+    };
+    request.onsuccess = () => {
+      request.result.onversionchange = () => request.result.close();
+      notice("");
+      resolve(request.result);
+    };
     request.onerror = () => reject(request.error);
   });
 }
 function drafts(method, arg) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction("drafts", method.startsWith("get") ? "readonly" : "readwrite");
-    const req = tx.objectStore("drafts")[method](arg);
+    const store = tx.objectStore("drafts");
+    const req = store[method](arg);
     tx.oncomplete = () => resolve(req.result);
     tx.onabort = () => reject(tx.error);
+  });
+}
+// Old writer tabs can stay open. Use the index where available without a blocking upgrade.
+async function draftBySlug(slug) {
+  const store = db.transaction("drafts").objectStore("drafts");
+  if (!store.indexNames.contains("slug")) return (await drafts("getAll")).find(n => n.slug === slug);
+  return new Promise((resolve, reject) => {
+    const req = store.index("slug").get(slug);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
   });
 }
 function ownerDraft(n) {
@@ -86,31 +107,60 @@ async function loadPost(slug) {
   if (!/^[a-zA-Z0-9_-]+$/.test(slug)) throw Error("Invalid note address.");
   const path = "content/posts/" + slug + ".md";
   // Use the blob we actually opened as the expected revision, including on stale Pages caches.
-  const res = await fetch(path, { cache: "no-store" });
+  const res = await fetch(path, { cache: "no-cache" });
   if (!res.ok) throw Error("Could not load this note.");
   const text = await res.text();
   return { ...fromMarkdown(text, slug), slug, sha: await blobSha(text) };
 }
+const autoSize = CSS.supports("field-sizing", "content");
 function fit(field) {
+  if (autoSize || field.hidden) return;
   field.style.height = "auto";
   field.style.height = field.scrollHeight + "px";
 }
-function display() {
-  fit(titleField);
-  fit(byId("summary"));
-  if (mode === "source") fit(source);
-  if (mode === "split") splitPreview.render(note.body, note.slug, note.title.trim());
-  else if (mode === "preview") {
-    document.querySelector("#preview .entry-body").innerHTML = renderNoteBody(note.body, note.slug, note.title.trim());
-  }
+function renderPreview() {
+  if (mode !== "split" && mode !== "preview") return;
+  if (rendererReady) splitPreview.render(note.body, note.slug, note.title.trim());
+  else preview.textContent = note.body;
+}
+function countWords() {
   const words = note.body.replace(/data:image\/[^)]+/g, "").match(/[\p{Script=Han}]|(?:(?!\p{Script=Han})[\p{Letter}\p{Number}])+/gu);
   const count = words?.length || 0;
   byId("count").textContent = count + (count === 1 ? " word" : " words");
+}
+function display() {
+  clearTimeout(previewTimer);
+  previewTimer = null;
+  clearTimeout(countTimer);
+  fit(titleField);
+  fit(byId("summary"));
+  if (mode === "source") fit(source);
+  renderPreview();
+  countWords();
   byId("post").hidden = !!note.privateDraft;
   byId("post").textContent = note.sha ? "Update public ↗" : "Publish publicly ↗";
   byId("private").textContent = note.sha ? "Make private…" : note.privateRevision ? "Update private" : "Publish privately";
   byId("visibility").textContent = note.sha ? "Public" : note.privateRevision ? "Private edition" : note.privateDraft ? "Private draft" : "Local draft";
   document.title = note.sha ? note.title + " — Notes" : "Private — Notes";
+}
+function displayChanges(fields) {
+  if ("title" in fields) {
+    fit(titleField);
+    if (note.sha) document.title = note.title + " — Notes";
+  }
+  if ("body" in fields) {
+    if (mode === "source") fit(source);
+    clearTimeout(countTimer);
+    countTimer = setTimeout(countWords, 180);
+  }
+  // Coalesce a burst, but keep showing progress during continuous typing.
+  if (previewTimer == null && (mode === "split" || mode === "preview") &&
+      ("body" in fields || "title" in fields)) {
+    previewTimer = setTimeout(() => {
+      previewTimer = null;
+      renderPreview();
+    }, 60);
+  }
 }
 function persist() {
   note.updated = Date.now();
@@ -135,29 +185,38 @@ function change(fields) {
   if (!note) return;
   if (Object.keys(fields).every(key => fields[key] === note[key])) return;
   Object.assign(note, fields);
-  display();
+  displayChanges(fields);
   persist();
 }
-function readInstant() {
+function instantInput(body) {
   if (!note || mode !== "instant" || !editor) return;
-  const body = editor.getValue();
   if (body !== lastInstant) {
     lastInstant = body;
     change({ body });
   }
 }
+function readInstant() {
+  if (mode === "instant") instantInput(editor.getValue());
+}
 function switchMode(next) {
+  preferInstant = next === "instant";
+  if (mode === next) return;
+  if (preferInstant && !editor) {
+    prepareInstant();
+    if (mode) return;
+    next = "source";
+  }
   readInstant();
   if (mode === "bilingual") bilingual.leave();
   mode = next;
   titleField.hidden = next === "bilingual";
   byId("parallel").hidden = next !== "bilingual";
   if (next === "bilingual") bilingual.open();
+  byId("instant").hidden = next !== "instant";
   if (next === "instant") {
     editor.setValue(note.body, true);
     lastInstant = editor.getValue();
   }
-  byId("instant").hidden = next !== "instant";
   source.hidden = next !== "source" && next !== "split";
   if (!source.hidden) source.value = note.body;
   source.style.height = "";
@@ -170,6 +229,7 @@ function switchMode(next) {
 }
 function openNote(n, keepDefaults = false) {
   if (mode === "bilingual") bilingual.leave();
+  splitPreview.clear();
   note = n;
   saving = undefined;
   unsaved = false;
@@ -181,8 +241,8 @@ function openNote(n, keepDefaults = false) {
   byId("saved").textContent = n.updated ? "Saved locally" : n.sha || n.privateRevision ? "Published version" : "New draft";
   if (!keepDefaults) history.replaceState(null, "", n.slug ? "write.html?draft=" + n.id + "&edit=" + n.slug :
     "write.html#" + (n.privateRevision ? "edition=" : "draft=") + encodeURIComponent(n.id));
-  mode = "source";
-  switchMode(n.parallel ? "bilingual" : editor ? "instant" : "source");
+  mode = null;
+  switchMode(n.parallel ? "bilingual" : "instant");
   window.scrollTo(0,0);
 }
 async function flush() {
@@ -211,6 +271,7 @@ function bindEditor() {
   byId("category").oninput = e => change({ category: e.target.value });
   byId("summary").oninput = ({ target }) => {
     target.value = target.value.replace(/[\r\n]+/g, " ");
+    fit(target);
     change({ summary: target.value });
   };
   // Suggestions are optional, including when writing offline.
@@ -224,7 +285,10 @@ function bindEditor() {
       for (const name of [...names].sort()) byId("categories").append(new Option(name, name));
     } catch { /* Free text still works without the public index. */ }
   }, { once: true });
-  source.oninput = () => change({ body: source.value });
+  // Never replace a live selection or IME composition when Instant finishes loading.
+  source.onfocus = () => { preferInstant = false; };
+  source.oninput = () => { preferInstant = false; change({ body: source.value }); };
+  byId("parallel").addEventListener("focusin", () => { preferInstant = false; });
   document.querySelectorAll("[data-mode]").forEach(button => {
     button.onclick = () => switchMode(button.dataset.mode);
   });
@@ -234,7 +298,11 @@ function bindEditor() {
     byId("focus").setAttribute("aria-pressed", on);
     display();
   };
-  window.addEventListener("resize", () => { display(); bilingual.resize(); });
+  if (!autoSize) window.addEventListener("resize", () => {
+    fit(titleField);
+    if (mode === "source") fit(source);
+    bilingual.resize();
+  });
   window.addEventListener("keydown", e => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
@@ -563,7 +631,65 @@ function bindTools() {
     insertImage(file).catch(report);
   }, true);
 }
-function loadInstant() {
+// Only the small writer scripts and site styles are required for editing and saving.
+function prepareRenderer() {
+  mathReady = Promise.all([
+    loadAsset("katex/katex.min.css", "vditorKatexStyle"),
+    loadAsset("katex/katex.min.js", "vditorKatexScript", true),
+    loadAsset("katex/mhchem.min.js", "vditorKatexChemScript", true)
+  ]);
+  Promise.all([
+    mathReady, loadAsset("marked/marked.min.js"),
+    loadAsset("marked-katex-extension/lib/index.umd.js", "", true),
+    loadAsset("dompurify/dist/purify.min.js")
+  ]).then(() => {
+    configureMarked();
+    rendererReady = true;
+    renderPreview();
+    if (mode === "bilingual") bilingual.render();
+  }).catch(() => notice("Preview unavailable. You can still edit and save Markdown."));
+}
+function prepareInstant() {
+  if (instantLoading) return;
+  instantButton.textContent = "Instant…";
+  instantButton.disabled = true;
+  instantLoading = loadInstant().then(instance => {
+    prepareSnapshots(instance);
+    editor = instance;
+    instantButton.disabled = false;
+    if (preferInstant) switchMode("instant");
+  }).catch(() => {
+    instantButton.title = "Reload to retry Instant mode";
+    notice("Instant mode unavailable. You can still edit and save Markdown.");
+  }).finally(() => { instantButton.textContent = "Instant"; });
+}
+// Vditor 3.11 serializes the entire IR tree for each Markdown snapshot. Mirror its
+// undo serializer: keep the editable source and replace only rendered math on a
+// detached copy. Partial selections sent to the clipboard use the original path.
+function prepareSnapshots(instance) {
+  const { lute, ir } = instance.vditor;
+  const convert = lute.VditorIRDOM2Md.bind(lute);
+  const math = '.vditor-ir__preview[data-render="1"] > .language-math[data-math]';
+  lute.VditorIRDOM2Md = html => {
+    if (!html.includes("data-math=") || html !== ir.element.innerHTML) return convert(html);
+    const copy = ir.element.cloneNode(true);
+    for (const preview of copy.querySelectorAll(math)) {
+      preview.textContent = preview.dataset.math;
+    }
+    return convert(copy.innerHTML);
+  };
+}
+
+async function loadInstant() {
+  const dist = "vditor/dist/";
+  await Promise.all([
+    mathReady,
+    loadAsset(dist + "js/lute/lute.min.js", "vditorLuteScript"),
+    loadAsset(dist + "index.min.js"),
+    loadAsset(dist + "js/i18n/en_US.js", "vditorI18nScripten_US"),
+    loadAsset(dist + "js/icons/ant.js", "vditorIconScript"),
+    loadAsset(dist + "index.css")
+  ]);
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(Error("Instant mode unavailable. Source and Split still work.")), 12000);
     const instance = new Vditor("instant", {
@@ -572,13 +698,12 @@ function loadInstant() {
       cache: { enable: false }, undoDelay: 90, hint: { parse: false },
       preview: { hljs: { enable: false }, math: { engine: "KaTeX", inlineDigit: true },
         markdown: { sanitize: true, mathBlockPreview: true }, render: { media: { enable: false } } },
-      input: readInstant,
+      input: instantInput,
       after: () => { clearTimeout(timeout); resolve(instance); }
     });
   });
 }
 async function start() {
-  configureMarked();
   const callback = params.has("code") || params.has("error");
   const login = callback && JSON.parse(sessionStorage.getItem("notes-login") || "null");
   if (callback) history.replaceState(null, "", "write.html");
@@ -596,16 +721,14 @@ async function start() {
   let initial = edition ? await editEdition(edition) : draftId && await drafts("get", draftId);
   if (edition && !initial) return;
   if (!initial && edit) {
-    initial = (await drafts("getAll")).find(n => n.slug === edit) || await loadPost(edit);
+    initial = await draftBySlug(edit) || await loadPost(edit);
   }
   if (!initial && !draftId && !params.has("new")) {
-    const last = await drafts("get", localStorage.getItem("last-note") || "");
+    const lastId = localStorage.getItem("last-note");
+    const last = lastId && await drafts("get", lastId);
     if (last && (!date || (date === last.date && !last.slug))) initial = last;
   }
-  try { editor = await loadInstant(); } catch (err) {
-    document.querySelector('[data-mode="instant"]').disabled = true;
-    report(err);
-  }
+  prepareRenderer();
   if (ownerDraft(initial) && !library.session() && !login) {
     if (draftId && !initial.privateRevision) return location.replace("./#/private");
     if (draftId || edition) return location.replace("./#/private-note/" + encodeURIComponent(initial.id));
@@ -628,8 +751,16 @@ async function start() {
   byId("private").disabled = false;
   if (draftId && !initial) notice("This draft isn’t saved in this browser. A blank note is open.");
   if (callback) finishLogin(login);
+  performance.mark("writer-ready");
 }
 window.addEventListener("pageshow", event => {
   if (event.persisted && ownerDraft(note)) location.reload();
 });
 start().catch(report);
+
+// Keep first load independent of the worker, including in private browsing.
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("writer-sw.js", { scope: "./write.html" }).catch(() => {});
+  });
+}

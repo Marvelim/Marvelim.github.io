@@ -133,8 +133,21 @@
 
   // Vditor keeps destinations in a sibling marker. Don't rewrite editable text.
   const instant = document.getElementById("instant");
-  new MutationObserver(() => {
-    for (const link of instant.querySelectorAll('.vditor-ir [data-type="a"] .vditor-ir__link')) {
+  new MutationObserver(records => {
+    const links = new Set();
+    for (const record of records) {
+      const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+      const parent = target?.closest('[data-type="a"]');
+      if (parent) links.add(parent);
+      for (const node of record.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        if (node.matches('[data-type="a"]')) links.add(node);
+        for (const child of node.querySelectorAll('[data-type="a"]')) links.add(child);
+      }
+    }
+    for (const parent of links) {
+      const link = parent.querySelector(".vditor-ir__link");
+      if (!link) continue;
       const href = link.parentElement.querySelector(".vditor-ir__marker--link")?.textContent || "";
       if (href.startsWith("#eq-")) link.dataset.equation = href.slice(4);
       else delete link.dataset.equation;
@@ -158,43 +171,65 @@
     });
     return matches;
   }
+  const ink = document.createElement("div");
+  mirror.append(ink);
+  let prefix;
+  function alignMirror() {
+    ink.style.transform = `translateY(${-source.scrollTop}px)`;
+  }
   function syncMirror() {
-    mirror.replaceChildren();
-    mirror.remove();
-    if (source.hidden || !source.value.includes("](#eq-")) return;
-    const style = getComputedStyle(source);
-    for (const key of ["font","letterSpacing","lineHeight","wordSpacing","tabSize","padding","wordBreak"]) {
-      mirror.style[key] = style[key];
+    const text = source.value;
+    const last = text.lastIndexOf("](#eq-");
+    if (source.hidden || last < 0) {
+      mirror.remove();
+      ink.replaceChildren();
+      prefix = undefined;
+      return;
     }
-    Object.assign(mirror.style, {
+    // Edits below the last reference can't affect its wrapping. Only mirror through that line.
+    const end = text.indexOf("\n", last);
+    const next = end < 0 ? text : text.slice(0, end);
+    const style = getComputedStyle(source);
+    const dimensions = {
       top: source.offsetTop + "px", left: source.offsetLeft + "px",
       width: source.clientWidth + "px", height: source.clientHeight + "px"
-    });
-    const text = source.value;
-    let pos = 0;
-    for (const m of text.matchAll(/\[([^\]\n]+)\]\(#eq-([^\s)]+)\)/g)) {
-      const span = document.createElement("span");
-      span.dataset.equation = m[2];
-      span.textContent = m[1];
-      mirror.append(text.slice(pos, m.index + 1), span);
-      pos = m.index + 1 + m[1].length;
+    };
+    for (const key of ["font","letterSpacing","lineHeight","wordSpacing","tabSize","padding","wordBreak"]) {
+      dimensions[key] = style[key];
     }
-    mirror.append(text.slice(pos), "\u200b");
-    source.after(mirror);
-    mirror.scrollTop = source.scrollTop;
+    Object.assign(mirror.style, dimensions);
+    if (next !== prefix) {
+      prefix = next;
+      const fragment = document.createDocumentFragment();
+      let pos = 0;
+      for (const m of prefix.matchAll(/\[([^\]\n]+)\]\(#eq-([^\s)]+)\)/g)) {
+        const span = document.createElement("span");
+        span.dataset.equation = m[2];
+        span.textContent = m[1];
+        fragment.append(prefix.slice(pos, m.index + 1), span);
+        pos = m.index + 1 + m[1].length;
+      }
+      fragment.append(prefix.slice(pos));
+      ink.replaceChildren(fragment);
+    }
+    if (!mirror.isConnected) source.after(mirror);
+    alignMirror();
   }
   let frame;
   function schedule() {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(syncMirror);
+    if (frame) return;
+    frame = requestAnimationFrame(() => { frame = null; syncMirror(); });
   }
-  source.addEventListener("input", schedule);
-  source.addEventListener("scroll", () => { mirror.scrollTop = source.scrollTop; });
+  source.addEventListener("input", () => {
+    if (active && mirror.contains(active)) hide();
+    schedule();
+  });
+  source.addEventListener("scroll", alignMirror);
   new ResizeObserver(schedule).observe(source);
   new MutationObserver(schedule).observe(source, {attributes:true, attributeFilter:["hidden"]});
   source.addEventListener("pointermove", e => {
     if (!mirror.isConnected || e.buttons) return;
-    for (const link of mirror.children) {
+    for (const link of ink.children) {
       for (const r of link.getClientRects()) {
         if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
           return show(link, e.clientY);

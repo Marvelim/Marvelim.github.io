@@ -1,8 +1,45 @@
-// Wire up Markdown -> KaTeX once the deferred scripts have loaded.
+// Preserve Vditor's element IDs so it reuses these parallel requests.
+const versions = {
+  vditor: "3.11.3", katex: "0.18.10", marked: "12.0.2",
+  "marked-katex-extension": "5.1.13", dompurify: "3.5.1"
+};
+function loadAsset(path, id, ordered = false) {
+  return new Promise((resolve, reject) => {
+    const url = "assets/lib/" + path + "?v=" + versions[path.split("/")[0]];
+    const css = path.endsWith(".css");
+    const element = document.createElement(css ? "link" : "script");
+    if (id) element.id = id;
+    element.onload = resolve;
+    element.onerror = () => reject(Error("Could not load " + path));
+    if (css) {
+      element.rel = "stylesheet";
+      element.href = url;
+      document.head.insertBefore(element, document.querySelector('link[href^="assets/styles.css"]'));
+    } else {
+      element.async = !ordered;
+      element.src = url;
+      document.head.append(element);
+    }
+  });
+}
+
+// Reserve placeholders only for math tokens emitted by this parser.
+const mathPrefix = Math.random().toString(36).slice(2) + "-";
 function configureMarked() {
   marked.setOptions({ gfm: true, breaks: false });
   if (typeof markedKatex === "function") {
-    marked.use(markedKatex({ throwOnError: false, nonStandard: true }));
+    const math = markedKatex({ throwOnError: false, nonStandard: true });
+    for (const extension of math.extensions) {
+      const defaultRenderer = extension.renderer;
+      extension.renderer = function(token) {
+        const queue = this.parser.options.noteMath;
+        if (!queue) return defaultRenderer(token);
+        const index = queue.push(token) - 1;
+        return `<span data-math-slot="${mathPrefix}${index}"></span>` +
+          (token.type === "blockKatex" ? "\n" : "");
+      };
+    }
+    marked.use(math);
   }
 }
 
@@ -43,33 +80,48 @@ function postBody(text, slug, title) {
 }
 
 function renderNoteBody(body, slug, title, parse = marked.parse) {
-  const template = document.createElement("template");
-  const options = { SANITIZE_NAMED_PROPS: true, FORBID_TAGS: ["style", "form"] };
+  const options = { RETURN_DOM_FRAGMENT: true, SANITIZE_NAMED_PROPS: true, FORBID_TAGS: ["style", "form"] };
   // A local note can display embedded images without contacting a remote host.
   if (!slug) {
     options.FORBID_TAGS.push("video", "audio", "source", "image", "use", "picture");
     options.FORBID_ATTR = ["srcset", "background", "poster", "ping"];
   }
-  template.innerHTML = DOMPurify.sanitize(parse(body), options);
-  const first = template.content.firstElementChild;
+  // Sanitize the author's HTML first. Build KaTeX nodes directly to avoid serializing
+  // and reparsing thousands of spans. Trust stays off, including for local drafts.
+  const noteMath = [];
+  const html = parse(body, { ...marked.defaults, noteMath });
+  const fragment = DOMPurify.sanitize(html, options);
+  if (noteMath.length) {
+    for (const slot of fragment.querySelectorAll(`span[data-math-slot^="${mathPrefix}"]`)) {
+      const token = noteMath[Number(slot.dataset.mathSlot.slice(mathPrefix.length))];
+      if (!token) continue;
+      katex.render(token.text, slot, { displayMode: token.displayMode, throwOnError: false, trust: false });
+      if (slot.hasAttribute("data-start")) {
+        slot.firstElementChild.dataset.start = slot.dataset.start;
+        slot.firstElementChild.dataset.end = slot.dataset.end;
+      }
+      slot.replaceWith(...slot.childNodes);
+    }
+  }
+  const first = fragment.firstElementChild;
   if (first?.tagName === "H1" && first.textContent.trim() === title) first.remove();
   if (!slug) {
     // Keep KaTeX's inline dimensions, but never load CSS resources from a note.
-    for (const el of template.content.querySelectorAll("[style]")) {
+    for (const el of fragment.querySelectorAll("[style]")) {
       if (!el.closest(".katex") || /[\\(]/.test(el.getAttribute("style"))) el.removeAttribute("style");
     }
-    for (const el of template.content.querySelectorAll("[src]")) {
+    for (const el of fragment.querySelectorAll("[src]")) {
       if (!/^data:image\/(png|jpeg|webp|gif);base64,/i.test(el.getAttribute("src"))) el.removeAttribute("src");
     }
-    return template.innerHTML;
+    return fragment;
   }
   // Markdown assets are relative to the source file, not index.html.
-  for (const element of template.content.querySelectorAll("[src], a[href]")) {
+  for (const element of fragment.querySelectorAll("[src], a[href]")) {
     const attribute = element.hasAttribute("src") ? "src" : "href";
     const value = element.getAttribute(attribute);
     if (value && !/^(?:[a-z][a-z0-9+.-]*:|\/|#)/i.test(value)) {
       element.setAttribute(attribute, new URL(value, new URL(`content/posts/${slug}.md`, document.baseURI)).href);
     }
   }
-  return template.innerHTML;
+  return fragment;
 }

@@ -80,11 +80,15 @@ const bilingual = (() => {
     }
     return data;
   }
-  function commit() {
-    note.title = current.title.zh;
-    titleField.value = note.title;
-    note.body = current.rows.map(r => r.zh).join("\n\n");
-    display();
+  function commit(isTitle = false) {
+    if (isTitle) {
+      note.title = current.title.zh;
+      titleField.value = note.title;
+      displayChanges({ title: note.title });
+    } else {
+      note.body = current.rows.map(r => r.zh).join("\n\n");
+      displayChanges({ body: note.body });
+    }
     persist();
   }
   function autoCopy(item) {
@@ -322,8 +326,8 @@ const bilingual = (() => {
         if (preview.hidden || (value === cached && streaming === (v.partial !== null))) return;
         streaming = v.partial !== null;
         cached = value;
-        if (isTitle || (!zh && v.partial !== null)) preview.textContent = value;
-        else preview.innerHTML = postBody("---\ntitle: draft\n---\n\n" + value, slugFor(note), "");
+        if (!rendererReady || isTitle || (!zh && v.partial !== null)) preview.textContent = value;
+        else preview.replaceChildren(renderNoteBody(value, slugFor(note), ""));
       }
       function edit() {
         field.hidden = false;
@@ -360,7 +364,8 @@ const bilingual = (() => {
           item.manual = true;
           item.original = item.zh;
         }
-        commit();
+        if (zh) commit(isTitle);
+        else persist();
         v.refresh();
       };
       field.onkeydown = e => {
@@ -397,7 +402,7 @@ const bilingual = (() => {
         e.preventDefault();
         splitAt(item, parts);
       };
-      v[side] = { field, redraw, edit };
+      v[side] = { field, redraw, edit, render() { cached = undefined; redraw(); } };
       if (!zh) v.hint = element("div","hint",cell);
     }
     v.refresh = () => { v.zh.redraw(); v.en.redraw(); refreshHint(item,v); };
@@ -458,5 +463,11 @@ const bilingual = (() => {
       for (const field of [v.zh.field,v.en.field]) if (!field.hidden) fit(field);
     }
   }
-  return { open, leave, append, activate, pause, english, resize };
+  function render() {
+    for (const v of views.values()) {
+      v.zh.render();
+      v.en.render();
+    }
+  }
+  return { open, leave, append, activate, pause, english, resize, render };
 })();

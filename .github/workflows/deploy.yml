@@ -29,7 +29,7 @@ jobs:
         run: |
           rm -rf _site
           mkdir -p _site
-          cp index.html write.html _site/
+          cp index.html write.html writer-sw.js _site/
           cp -r assets _site/
           mkdir -p _site/content
           rsync -a --exclude='/notes/' --exclude='/notes.json' content/ _site/content/
