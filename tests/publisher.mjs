@@ -7,7 +7,7 @@ const call = (path, data, auth = "", site = origin) => worker.fetch(new Request(
   method: "POST", headers: { Origin: site, "Content-Type": "application/json", Authorization: "Bearer " + auth },
   body: JSON.stringify(data)
 }), env);
-let user = 1, stored;
+let user = 1, stored, listingStatus = 200;
 globalThis.fetch = async (url, options) => {
   if (url === "https://github.com/login/oauth/access_token") {
     assert.equal(JSON.parse(options.body).code_verifier.length,43);
@@ -15,10 +15,15 @@ globalThis.fetch = async (url, options) => {
   }
   assert.equal(options.headers.Authorization, "Bearer mock-only");
   if (url === "https://api.github.com/user") return Response.json({ id: user });
+  if (url === "https://api.github.com/repos/Marvelim/Marvelim.github.io/contents/content/posts?ref=main") {
+    assert.equal(options.method, "GET");
+    return Response.json(stored ? [{name:"test.md",type:"file",sha:stored.sha}] : [], {status:listingStatus});
+  }
   assert.equal(url, "https://api.github.com/repos/Marvelim/Marvelim.github.io/contents/content/posts/test.md");
   const content = JSON.parse(options.body);
   if (stored && content.sha !== stored.sha) return Response.json({}, {status:409});
   if (options.method === "DELETE") {
+    if (!stored) return Response.json({}, {status:404});
     assert.deepEqual(content, {message:"Unpublish note",branch:"main",sha:stored.sha});
     stored = undefined;
     return Response.json({commit:{html_url:"https://github.com/mock"}});
@@ -52,11 +57,17 @@ const removal = {slug:"test",sha:stored.sha};
 assert.equal((await call("/unpublish",removal)).status,401);
 assert.equal((await call("/unpublish",{...removal,slug:"../about"},ticket)).status,400);
 assert.equal((await call("/unpublish",{slug:"test"},ticket)).status,400);
-assert.equal((await call("/unpublish",{...removal,sha:"f".repeat(40)},ticket)).status,409);
+const conflict = await call("/unpublish",{...removal,sha:"f".repeat(40)},ticket);
+assert.equal(conflict.status,409);
+assert.equal((await conflict.json()).currentSha,removal.sha);
 assert.ok(stored);
 assert.equal((await call("/unpublish",removal,ticket)).status,200);
 assert.equal(stored,undefined);
-console.log("PASS: owner-only unpublish with path and revision checks");
+listingStatus = 403;
+assert.equal((await call("/unpublish",removal,ticket)).status,404);
+listingStatus = 200;
+assert.deepEqual(await (await call("/unpublish",removal,ticket)).json(),{alreadyRemoved:true});
+console.log("PASS: owner-only withdrawal, changed revision, lost access and idempotent retry");
 
 // Exercise the real storage class with an isolated SQLite database.
 const { DatabaseSync } = await import("node:sqlite");

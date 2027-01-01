@@ -72,10 +72,29 @@ const validRevision = sha => typeof sha === "string" && /^[a-f0-9]{40}$/.test(sh
 
 async function unpublish(token, { slug, sha }) {
   if (!validSlug(slug) || !validRevision(sha)) return error("Invalid public note or revision.", 400);
-  const result = await github(token, "repos/" + repo + "/contents/content/posts/" + slug + ".md",
+  const directory = "repos/" + repo + "/contents/content/posts";
+  const result = await github(token, directory + "/" + slug + ".md",
     { message: "Unpublish note", branch: "main", sha }, "DELETE");
   if (result.status === 401) return error("Sign in again to unpublish.", 401);
-  if (!result.ok) return error("Could not unpublish. Check the current public version before retrying.", result.status);
+  if ([404, 409, 422].includes(result.status)) {
+    // A lost response may mean the earlier DELETE succeeded. A 404 alone
+    // can also mean lost access, so verify against the readable main branch.
+    const listing = await github(token, directory + "?ref=main");
+    if (listing.ok) {
+      const entries = await listing.json();
+      if (Array.isArray(entries)) {
+        const current = entries.find(file => file.name === slug + ".md");
+        // GitHub caps directory responses at 1,000 entries.
+        if (!current && entries.length < 1000) return reply({ alreadyRemoved: true });
+        if (current?.type === "file" && validRevision(current.sha) && current.sha !== sha) {
+          // Never silently delete a version the owner hasn't confirmed.
+          return reply({ error: "The public file changed on GitHub.", currentSha: current.sha }, 409);
+        }
+      }
+    }
+  }
+  if (result.status === 403) return error("Check the GitHub app’s write access to this repository.", 403);
+  if (!result.ok) return error("GitHub did not confirm removal. Check the public file before retrying.", result.status);
   return reply({ commit: (await result.json()).commit.html_url });
 }
 

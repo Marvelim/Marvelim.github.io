@@ -461,7 +461,7 @@ const prefetched = new Set();
 function warmWriter(event) {
   const link = event.target.closest("a.write-note, a.edit-note");
   if (!link || link.hash || navigator.connection?.saveData || link.origin !== location.origin) return;
-  for (const href of [link.href, "assets/write.js?v=12", "assets/split.js?v=2", "assets/bilingual.js?v=5", "assets/write.css?v=9"]) {
+  for (const href of [link.href, "assets/write.js?v=13", "assets/split.js?v=2", "assets/bilingual.js?v=5", "assets/write.css?v=9"]) {
     if (prefetched.has(href)) continue;
     prefetched.add(href);
     const hint = document.createElement("link");

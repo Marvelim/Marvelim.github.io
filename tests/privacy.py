@@ -47,9 +47,12 @@ def serve(route, allowed):
             return route.fulfill(headers=headers,json={"revision":data["revision"]})
         if url.path == "/unpublish":
             removals.append(data)
-            if len(removals) == 1:
-                return route.fulfill(status=409,headers=headers,json={"error":"Conflict"})
-            return route.fulfill(headers=headers,json={"commit":"https://github.com/mock"})
+            if len(removals) < 3:
+                sha = ("a" if len(removals) == 1 else "b") * 40
+                return route.fulfill(status=409,headers=headers,json={"error":"Conflict","currentSha":sha})
+            if len(removals) == 3:
+                return route.fulfill(status=401,headers=headers,json={"error":"Sign in again to unpublish."})
+            return route.fulfill(headers=headers,json={"alreadyRemoved":True})
         raise AssertionError(url.path)
     route.abort()
 
@@ -207,11 +210,31 @@ with sync_playwright() as pw:
     owner.get_by_text("Sign in with GitHub",exact=True).click()
     confirm = owner.get_by_text("Publish privately and withdraw")
     confirm.click()
-    expect(owner.locator("#message")).to_contain_text("public removal was not confirmed")
+    expect(owner.locator("#heading")).to_have_text("Public version changed")
+    expect(owner.locator("#visibility")).to_have_text("Private saved · Check public")
+    expect(owner.locator("#options a")).to_have_attribute("href", "https://github.com/Marvelim/Marvelim.github.io/blob/main/content/posts/test.md")
+    assert len(removals) == 1
+    owner.get_by_text("Withdraw changed version",exact=True).click()
+    # A second concurrent edit requires a new confirmation.
+    expect(owner.locator("#panel")).to_be_visible()
+    assert removals[1] == {"slug":"test","sha":"a"*40}
+    owner.get_by_text("Withdraw changed version",exact=True).click()
+    expect(owner.locator("#options")).to_contain_text("Sign in again")
+    assert removals[2] == {"slug":"test","sha":"b"*40}
+    owner.get_by_text("Keep editing",exact=True).click()
+    owner.locator("[data-mode=source]").click()
+    owner.locator("#source").fill("Unsynced edits")
     owner.locator("#private").click()
-    confirm.click()
+    owner.get_by_text("Sign in to withdraw",exact=True).click()
+    owner.get_by_text("Withdraw public only",exact=True).click()
     expect(owner.locator(".journal-entry h1")).to_have_text("Public test")
-    assert len(removals)==2 and set(removals[1])=={"slug","sha"}
+    assert len(removals)==4 and removals[-1]==removals[0]
+    saved = next(p for p in editions.values() if p["title"]=="Public test")
+    assert saved["revision"] == 1 and saved["rows"][0]["zh"].strip() == "Public text"
+    owner.goto(origin + "/write.html#edition=" + saved["id"])
+    expect(owner.locator("#visibility")).to_have_text("Private edition")
+    owner.locator("[data-mode=source]").click()
+    expect(owner.locator("#source")).to_have_value("Unsynced edits")
     assert not errors, errors
     browser.close()
 print("PASS: private bilingual publish, anonymous/other-owner isolation, second device, filters, drafts, withdrawal")

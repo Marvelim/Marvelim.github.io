@@ -137,16 +137,20 @@ function display() {
   if (mode === "source") fit(source);
   renderPreview();
   countWords();
+  displayPublication();
+}
+function displayPublication() {
+  const dual = note.sha && note.privateRevision;
   byId("post").hidden = !!note.privateDraft;
   byId("post").textContent = note.sha ? "Update public ↗" : "Publish publicly ↗";
-  byId("private").textContent = note.sha ? "Make private…" : note.privateRevision ? "Update private" : "Publish privately";
-  byId("visibility").textContent = note.sha ? "Public" : note.privateRevision ? "Private edition" : note.privateDraft ? "Private draft" : "Local draft";
-  document.title = note.sha ? note.title + " — Notes" : "Private — Notes";
+  byId("private").textContent = dual ? "Manage versions…" : note.sha ? "Make private…" : note.privateRevision ? "Update private" : "Publish privately";
+  byId("visibility").textContent = dual ? "Private saved · Check public" : note.sha ? "Public" : note.privateRevision ? "Private edition" : note.privateDraft ? "Private draft" : "Local draft";
+  document.title = note.sha && !dual ? note.title + " — Notes" : "Private — Notes";
 }
 function displayChanges(fields) {
   if ("title" in fields) {
     fit(titleField);
-    if (note.sha) document.title = note.title + " — Notes";
+    if (note.sha && !note.privateRevision) document.title = note.title + " — Notes";
   }
   if ("body" in fields) {
     if (mode === "source") fit(source);
@@ -342,6 +346,7 @@ async function api(path, data) {
   if (!response.ok) {
     const error = Error(result.error || "Publishing failed. Your local draft is safe.");
     error.status = response.status;
+    if (response.status === 409 && /^[a-f0-9]{40}$/.test(result.currentSha)) error.currentSha = result.currentSha;
     throw error;
   }
   return result;
@@ -384,7 +389,8 @@ async function authenticate(login, id) {
 }
 function finishLogin(login) {
   notice("Signed in as Marvelim. You can now post to Notes.");
-  if (login.resume === "private" || login.resume === "unpublish") return reviewPrivate();
+  if (login.resume === "unpublish") return reviewWithdrawal();
+  if (login.resume === "private") return reviewPrivateUpdate();
   if (login.resume === "translate") {
     if (mode !== "bilingual") switchMode("bilingual");
     bilingual.activate();
@@ -427,6 +433,10 @@ function privateSnapshot() {
   };
 }
 function reviewPrivate() {
+  if (note.sha && note.privateRevision) return reviewWithdrawal();
+  reviewPrivateUpdate();
+}
+function reviewPrivateUpdate() {
   const edition = privateSnapshot();
   const languages = edition.englishTitle ? "中文 + English" : "Original";
   const verb = note.privateRevision ? "Update private edition" : "Publish privately";
@@ -453,6 +463,56 @@ async function reviewConflict(snapshot) {
   action("Keep editing", () => {});
 }
 
+// A private save and a public withdrawal can succeed independently.
+// Retrying the latter must never overwrite the private copy with newer edits.
+function reviewWithdrawal(error) {
+  if (!note.sha || !note.privateRevision) throw Error("Reopen the note to check its publication status.");
+  const sha = error?.currentSha || note.sha;
+  const message = error ? "Public removal was not confirmed. " + error.message : "";
+  if (error) {
+    displayPublication();
+    notice("Private edition saved. " + message);
+  }
+  panel(error?.currentSha ? "Public version changed" : "Withdraw public version?",
+    "Private edition saved. " + (message ? message + " " : "") +
+    "You can withdraw the public page without updating the private copy. Deployment takes a moment. Earlier versions remain in Git history and caches.");
+  const link = document.createElement("a");
+  link.textContent = "Review " + note.slug + ".md on GitHub ↗";
+  link.href = "https://github.com/Marvelim/Marvelim.github.io/blob/main/content/posts/" + encodeURIComponent(note.slug) + ".md";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  const file = document.createElement("p");
+  file.append(link);
+  byId("options").append(file);
+  if (ticket) {
+    action(error?.currentSha ? "Withdraw changed version" : "Withdraw public only", () => withdrawPublic(sha), true);
+  } else {
+    action("Sign in to withdraw", () => signIn("unpublish"), true);
+  }
+  if (!error) action("Update private edition and withdraw…", reviewPrivateUpdate);
+  action("Keep editing", () => {});
+}
+
+async function withdrawPublic(sha) {
+  const writer = document.querySelector(".writer");
+  writer.inert = true;
+  try {
+    await flush();
+    notice("Withdrawing public version…");
+    try {
+      await api("/unpublish", { slug: note.slug, sha });
+    } catch (error) {
+      return reviewWithdrawal(error);
+    }
+    delete note.sha;
+    delete note.slug;
+    await persist();
+    location.assign("./#/private-note/" + encodeURIComponent(note.id));
+  } finally {
+    writer.inert = false;
+  }
+}
+
 async function publishPrivate(latest, categoryOnly = false) {
   if (mode === "bilingual") bilingual.pause();
   const writer = document.querySelector(".writer");
@@ -475,16 +535,7 @@ async function publishPrivate(latest, categoryOnly = false) {
     // A category-only change leaves the local text on its original revision.
     if (!categoryOnly) note.privateRevision = result.revision;
     await persist();
-    if (note.sha) {
-      try {
-        await api("/unpublish", { slug: note.slug, sha: note.sha });
-      } catch {
-        throw Error("Private edition saved, but public removal was not confirmed. Check the public page.");
-      }
-      delete note.sha;
-      delete note.slug;
-      await persist();
-    }
+    if (note.sha) return await withdrawPublic(note.sha);
     location.assign("./#/private-note/" + encodeURIComponent(note.id));
   } finally {
     writer.inert = false;
